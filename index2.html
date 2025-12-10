@@ -1,0 +1,2093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Amo's Market Simulator</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  /* ---------- Layout & theme (dark, orange accents) ---------- */
+  body { margin:0; font-family: Arial, sans-serif; background:#222222; color:#eee; display:grid; grid-template-rows:80px 1fr; grid-template-columns:2fr 1fr; gap:6px; height:100vh; /* --- NOUVEAU: Appliquer une échelle globale pour rendre l'UI plus petite --- */
+    transform: scale(0.8);
+    transform-origin: top left; /* Assure que la mise à l'échelle se fait à partir du coin supérieur gauche */
+    width: 125%; /* Compense la réduction d'échelle pour remplir la fenêtre */
+    min-height: 125vh;}
+
+    
+  #info-panels { grid-column:1/3; display:flex; background:#222222; padding:6px; gap:6px; align-items:center; justify-content:space-around; border-bottom:1px solid rgba(255,255,255,0.03); }
+  .panel { flex:1; background:#1f1f1f; text-align:center; padding:10px; border-radius:6px; box-shadow:0 1px 0 rgba(0,0,0,0.6) inset; }
+  .panel h3 { margin:0; font-size:13px; color:#ffa500; letter-spacing:0.4px; }
+  .panel p { margin:6px 0 0; font-size:17px; }
+
+  #chart-container { grid-column:1/2; grid-row:2; background:#1f1f1f; padding:12px; border-radius:8px; height:800px;}
+  #right-container { grid-column:2/3; grid-row:2; display:flex; flex-direction:column; gap:8px; padding:6px; }
+
+  /* Trading station */
+  #trading-station { background:#1f1f1f; padding:10px; border-radius:8px; display:flex; flex-direction:column; gap:8px; }
+  .panel-inputs { display:flex; gap:8px; }
+  .panel-inputs div { flex:1; background:#151515; padding:8px; border-radius:6px; text-align:center; font-size:13px; color:#ddd; }
+  .quantity-buttons, .action-buttons { display:flex; gap:6px; }
+  .btn { flex:1; padding:8px; font-size:13px; border:none; border-radius:6px; cursor:pointer; color:#fff; background:#333; }
+  .btn:hover { background:#555; }
+  .buy { background:#0066cc; } .sell { background:#cc3300; }
+
+  /* Turret */
+  #turret { display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#1f1f1f; padding:10px; border-radius:8px; min-height:160px; }
+  .line { background:#151515; color:#eee; padding:12px; border-radius:6px; display:flex; align-items:center; justify-content:space-between; cursor:pointer; font-size:14px; border:1px solid rgba(255,255,255,0.03); }
+  .led { width:14px; height:14px; border-radius:50%; background:green; margin-left:8px; box-shadow:0 0 6px rgba(0,0,0,0.5); }
+
+  #turret2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#1f1f1f; padding:10px; border-radius:8px; min-height:160px; }
+  .line { background:#151515; color:#eee; padding:12px; border-radius:6px; display:flex; align-items:center; justify-content:space-between; cursor:pointer; font-size:14px; border:1px solid rgba(255,255,255,0.03); }
+  .led { width:14px; height:14px; border-radius:50%; background:green; margin-left:8px; box-shadow:0 0 6px rgba(0,0,0,0.5); }
+
+  /* Quote panel */
+  #quote-panel { background:#1f1f1f; padding:10px; border-radius:8px; min-height:120px; display:flex; flex-direction:column; justify-content:center; color:#ffa500; }
+  #quote-panel p { margin:4px 0; color:#ffa500; font-size:14px; }
+  #quote-actions { display:flex; gap:8px; margin-top:8px; }
+
+  /* Gamification */
+  #gamification { background:#1f1f1f; padding:10px; border-radius:8px; display:flex; flex-direction:column; gap:8px; font-size:13px; color:#ddd; }
+  .section-title { color:#ffa500; font-weight:700; margin-bottom:6px; }
+  .small-muted { color:#bfbfbf; font-size:12px; }
+  .objective { background:#151515; padding:8px; border-radius:6px; }
+  .xp-bar { height:12px; background:#0f0f0f; border-radius:6px; overflow:hidden; }
+  .xp-fill { height:100%; background:#ffaa00; width:0%; transition:width 400ms ease; }
+
+  /* Top-right controls row inside info panels */
+  #top-controls { display:flex; gap:8px; align-items:center; justify-content:flex-end; }
+
+  /* Toast styles */
+  #toast-container { position:fixed; right:18px; bottom:18px; display:flex; flex-direction:column; gap:8px; z-index:9999; }
+  .toast { background:#111; color:#fff; padding:10px 14px; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.7); border-left:6px solid #ffa500; }
+
+  /* ---------- Positions Panel Styles ---------- */
+#positions-panel {
+  background: #1f1f1f;
+  padding: 10px;
+  border-radius: 8px;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Add this to your CSS */
+.action-buttons { margin-top: 4px; }
+.positions-header {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 1.2fr 1fr;
+  font-size: 11px;
+  color: #ffa500;
+  padding: 0 8px 6px 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  text-align: right;
+}
+.positions-header span:first-child { text-align: left; }
+
+#positions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  height: 120px; /* Fixed height for 3 rows */
+}
+
+.position-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 1.2fr 1fr;
+  background: #151515;
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  align-items: center;
+  text-align: right;
+  border-left: 4px solid transparent;
+}
+.position-row div:first-child { text-align: left; font-weight: bold; }
+.position-actions { display:flex; gap:4px; justify-content: flex-end; }
+.position-actions .btn { padding:4px 6px; font-size:11px; }
+
+/* Styles for EMPTY slots */
+.position-row.empty {
+  background: #1a1a1a;
+  color: #555;
+  justify-content: center;
+  text-align: center;
+  grid-template-columns: 1fr; /* Make it span the full width */
+}
+
+/* ---------- News Ticker Styles ---------- */
+#news-ticker {
+  background: #151515;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  margin-top: 12px;
+  height: 28px;
+  border-radius: 4px;
+  overflow: hidden; /* This is crucial - it creates the "window" effect */
+  position: relative;
+}
+
+#ticker-tape {
+  position: absolute;
+  top: 0;
+  left: 0; /* Will be animated */
+  height: 100%;
+  white-space: nowrap; /* Prevents text from wrapping */
+  display: flex;
+  align-items: center;
+  /* The animation will be controlled by JavaScript */
+}
+
+.ticker-item {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 25px;
+  font-size: 13px;
+  color: #bbb;
+}
+
+/* Add a separator between news items */
+.ticker-item::after {
+  content: '|';
+  color: #ffa500;
+  margin-left: 25px;
+}
+
+/* Style for impactful news events */
+.ticker-item.impact {
+  font-weight: bold;
+  color: #ffa500;
+}
+
+/* Styles for LONG/SHORT types */
+.pos-type-long { color: #57ff96; border-left-color: #57ff96; }
+.pos-type-short { color: #ff5757; border-left-color: #ff5757; }
+.pnl-profit { color: #57ff96; }
+.pnl-loss { color: #ff5757; }
+
+  /* Clock display */
+  .clock { font-size:28px; color:#ddd; }
+  /* ---------- Modal Styles ---------- */
+  .modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.7);
+    display: none; /* Hidden by default */
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+  }
+  .modal-overlay.active {
+    display: flex; /* Shown when active */
+  }
+  .modal-content {
+    background: #1f1f1f;
+    padding: 25px;
+    border-radius: 8px;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+    width: 90%;
+    max-width: 400px;
+    text-align: center;
+  }
+  .modal-content p {
+    font-size: 16px;
+    margin: 8px 0;
+    color: #ddd;
+  }
+  .modal-content p span {
+    font-weight: bold;
+    color: #fff;
+    float: right;
+  }
+
+  /* --- NOUVEAU: Mission Control Styles --- */
+  #mission-control {
+    background: #1f1f1f;
+    padding: 10px 0 0 0; /* Adjusted padding to better fit */
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mission-slot {
+    background: #151515;
+    padding: 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.05);
+    position: relative;
+    overflow: hidden;
+    min-height: 48px;
+  }
+  .mission-slot.crucial {
+    background: linear-gradient(135deg, #2b1600, #1f1f1f);
+    border: 2px solid #ffa500;
+    box-shadow: 0 0 8px rgba(255, 165, 0, 0.4);
+  }
+  .mission-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: bold;
+  }
+  .mission-details {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    margin-top: 4px;
+  }
+  .mission-reward {
+    color: #66ff99;
+  }
+  .mission-timer {
+    color: #ff6666;
+    font-weight: bold;
+  }
+  .mission-progress-bar {
+    height: 3px;
+    background: #333;
+    border-radius: 2px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  .mission-progress-fill {
+    height: 100%;
+    background-color: #ffa500;
+    transition: width 1s linear;
+  }
+  .empty-slot-text {
+    text-align: center;
+    color: #666;
+    font-size: 12px;
+    padding: 4px 0;
+  }
+
+  /* Responsive */
+  @media (max-width:900px) {
+    body { grid-template-columns:1fr; grid-template-rows:100px 1fr 1fr; }
+    #info-panels { grid-column:1/2; }
+    #chart-container { grid-column:1/2; grid-row:2; }
+    #right-container { grid-column:1/2; grid-row:3; }
+  }
+</style>
+</head>
+<body>
+  <audio id="bg-audio"  loop>
+    <source src="bg-audio.mp3" type="audio/mpeg">
+  </audio> 
+  <audio id="ring">
+    <source src="ring.wav">
+  </audio> 
+
+<!-- Top Info Panels -->
+<div id="info-panels">
+  <div class="panel"><h3>Portfolio:</h3><p id="portfolio">€1,000,000</p></div>
+  <div class="panel"><h3>Commission:</h3><p id="commission">€0</p></div>
+  <div class="panel"><h3>Owned Stocks:</h3><p id="stocks">100</p></div>
+  <div class="panel"><h3>AVG P:</h3><p id="avg_p">0</p></div>
+  <div class="panel"><h3>Unreal. P&L:</h3><p id="unrealised">0</p></div>
+  <div class="panel"><h3>P&L (Net):</h3><p id="pnl">€0</p></div>
+  <div class="panel"><h3>P&L Δ (%):</h3><p id="ratio">0</p></div>
+
+  <div id="top-controls" style="flex:0 0 auto; margin-left:10px;">
+    <div class="clock" id="clock">08:00</div>
+    <button id="muteBtn" class="btn" style="flex:0 0 auto; width:60px; margin-left:6px;">Mute</button>
+  </div>
+</div>
+
+<!-- Chart -->
+<div id="chart-container">
+  <canvas id="priceChart"></canvas>
+  <div id="news-ticker">
+    <div id="ticker-tape">
+      <!-- News items will be dynamically added here by JavaScript -->
+    </div>
+  </div>
+  <div id="lowerPanel" style="flex: auto; height: 200px;">
+  </div>
+</div>
+
+<!-- Right container -->
+<div id="right-container">
+  <!-- Trading Station -->
+  <div id="trading-station">
+    <div class="panel-inputs">
+      <div>Price: €<span id="market-price">100</span></div>
+      <div>Qty: <span id="qty-panel">0</span></div>
+      <div>Total: €<span id="total-value">0</span></div>
+      <div>Comm: €<span id="trade-commission">0</span></div>
+    </div>
+
+    <div class="quantity-buttons">
+      <button class="btn" onclick="changeQty(-100)">-100</button>
+      <button class="btn" onclick="changeQty(-10)">-10</button>
+      <button class="btn" onclick="changeQty(-1)">-1</button>
+      <button class="btn" onclick="changeQty(1)">+1</button>
+      <button class="btn" onclick="changeQty(10)">+10</button>
+      <button class="btn" onclick="changeQty(100)">+100</button>
+    </div>
+
+    <div class="action-buttons">
+      <button class="btn buy" onclick="buyToInventory()">BUY TO INV.</button>
+      <button class="btn sell" onclick="sellFromInventory()">SELL FROM INV.</button>
+    </div>
+    <div class="action-buttons">
+      <button class="btn buy" onclick="openPosition('LONG')">TAKE LONG</button>
+      <button class="btn sell" onclick="openPosition('SHORT')">TAKE SHORT</button>
+    </div>
+  </div>
+
+  <!-- Turret -->
+  <div id="turret"></div>
+  <div id="positions-panel">
+  <div class="positions-header">
+    <span>TYPE / QTY</span>
+    <span>ENTRY</span>
+    <span>MARKET</span>
+    <span>OPEN P/L</span>
+    <span>ACTIONS</span>
+  </div>
+  <div id="quote-panel">
+    <p id="quote-client">No active quote</p>
+    <p id="quote-direction"></p>
+    <p id="quote-qty"></p>
+    <p id="quote-price"></p>
+    <p id="quote-total"></p>
+    <p id="quote-commission"></p>
+    <div id="quote-actions">
+      <button class="btn buy" onclick="acceptQuote('QUOTE')">QUOTE</button>
+      <button class="btn" style="background-color:#9400D3;" onclick="acceptQuote('TAKE_POSITION')">TAKE POSITION</button>
+      <button class="btn sell" onclick="refuseCurrentQuote()">REFUSE</button>
+    </div>
+  </div>
+  <div id="positions-list">
+    <!-- The 3 slots will be rendered here by JavaScript -->
+  </div>
+  <button id="close-all-btn" class="btn sell" style="margin-top: 8px;">CLOSE ALL POSITIONS</button>
+</div>
+
+  <!-- Quote Panel -->
+  
+
+  <!-- Gamification -->
+  <div id="gamification">
+    <div class="section-title">Achievements & Chemistry</div>
+    <div id="chemistry" class="small-muted"></div>
+    <div id="achievements" class="small-muted">None</div>
+
+    <div class="section-title">Level & Objectives</div>
+    <div>Level: <strong id="level">1</strong> &nbsp; XP: <span id="xp">0</span></div>
+    <div class="xp-bar"><div id="xp-fill" class="xp-fill" style="width:0%"></div></div>
+    <div id="objectives"></div>
+
+  <div id="mission-control">
+    <div id="slot-crucial" class="mission-slot crucial">
+      <div class="empty-slot-text">CRUCIAL MISSION (Superior)</div>
+    </div>
+    <div id="slot-standard-a" class="mission-slot">
+      <div class="empty-slot-text">Standard Mission Slot</div>
+    </div>
+    <div id="slot-standard-b" class="mission-slot">
+      <div class="empty-slot-text">Standard Mission Slot</div>
+    </div>
+  </div>
+  </div>
+</div>
+
+<!-- Daily Report Modal -->
+<div id="report-modal" class="modal-overlay">
+  <div class="modal-content">
+    <h2 style="color:#ffa500; margin-top:0;">Daily Report</h2>
+    <div id="modal-body">
+      <!-- Report content will be injected here by JavaScript -->
+    </div>
+    <button id="modal-close-btn" class="btn" style="margin-top:20px;">Close</button>
+  </div>
+</div>
+<!-- Toast container -->
+<div id="toast-container"></div>
+
+<script>
+/* ===========================
+   CONFIG / STATE
+   =========================== */
+const SIM_MINUTE_MS = 500;        // 1 real second = 1 simulated minute
+const TRADING_START_HOUR = 9;      // 9:30 -> we handle minute for 9:30
+const TRADING_START_MIN = 30;
+const TRADING_END_HOUR = 18;       // 18:00
+const CLOCK_START_HOUR = 8;        // clock starts at 08:00
+const CLOCK_END_HOUR = 20;         // ends at 20:00 (simulate trading day)
+let simDate = new Date();          // we'll set time of day on load
+simDate.setHours(CLOCK_START_HOUR,0,0,0);
+
+/* New variables for the trend-based market model */
+let marketTrend = 0;             // Current trend direction. Positive = up, Negative = down.
+const trendPersistence = 0.92;   // 98% chance the trend continues each tick.
+const trendVolatility = 0.1;    // How sharply the trend can change direction.
+const noiseFactor = 0.7;         // The amount of random noise in each tick.
+
+// --- NEW: Volume Impact Variables ---
+let netVolumeSinceLastTick = 0;  // Tracks buy/sell volume between market ticks
+const volumeImpactFactor = 0.001; // TUNING: How much 1 share of net volume moves the price.
+                                 // Smaller number = deeper market, less impact.
+                                 // Larger number = thinner market, more impact.
+
+/* New variables for the exponential XP curve */
+const baseXp = 100;         // XP required for the first level up
+const xpExponent = 1.3;     // The curve's steepness. 1.0 is linear, >1.0 is exponential.s
+
+let portfolio = 1000000; //(1M)
+let base_pf = portfolio;
+
+let stocks = 0;
+let openPositions = [null, null, null]; // An array representing our 3 fixed slots
+const MAX_POSITIONS = 3;
+let inventoryStocks = 0;                 // For your "back office" market-making inventory
+let inventoryAvgPrice = 0;  
+
+let commission = 0;
+let commissionRateBase = 0.01;     // base commission (earn on SELL to us)
+let qty = 0;
+
+let market = {
+  mid: 100, // The old marketPrice is now the mid-price
+  bid: 99.98,
+  ask: 100.02
+};
+
+let currentSpread = 0.15; // This will now change every tick
+const BASE_SPREAD = 0.02; // The minimum, "calm market" spread
+const VOLATILITY_SPREAD_FACTOR = 0.3; // TUNING: How much volatility widens the spread.
+                                      // Increase for more dramatic spread changes.
+const MAX_SPREAD = 1; // A cap to prevent absurdly wide spreads
+
+// --- New Risk Variables ---
+const MAX_INVESTED_PERCENTAGE = 4; // Risk policy limit (5%)
+let totalNetWorth = portfolio; // Will be updated on every tick
+
+// New Global Risk Policy Variable for Proprietary Positions
+const MAX_PROP_ALLOCATION_PERCENTAGE = MAX_INVESTED_PERCENTAGE; // Max 10% of TNW allocated to open positions
+
+
+let clients = ['Goldman Sachs','JP Morgan','Citadel','Bridgewater','BlackRock','Morgan Stanley','Vanguard','HSBC'];
+let turretLines = []; // objects: {el,led,client,blinkInterval,missedTimeout,active}
+let currentQuote = null;
+let chemistry = {};
+let achievements = [];
+let xp = 0;
+let level = 1;
+let acceptedTradesCounter = 0;
+let mute = false; // sound on by default
+let shares = 0;      // current number of shares (alias for `stocks` or keep in sync)
+let pnl_var = 0;
+let last_price = 0;
+let total_trade_counter = 0;
+
+
+/* ===========================
+   Audio: use WebAudio API to generate short sounds
+   =========================== */
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playBeep(freq=880, duration=0.12, type='sine', gain=0.12){
+  if (mute) return;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.value = gain;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start();
+  setTimeout(()=>{ o.stop(); o.disconnect(); g.disconnect(); }, duration*1000);
+}
+
+var ring = document.getElementById("ring");
+
+const bgAudio = document.getElementById('bg-audio');
+/* ===========================
+   Audio & Sound Effects
+   =========================== */
+
+// ... (your existing playBeep, ring, etc. functions)
+
+function initializeBackgroundAudio() {
+  const bgAudio = document.getElementById('bg-audio');
+  if (!bgAudio) {
+    console.error('Background audio element not found!');
+    return;
+  }
+
+  // Try to play the audio immediately
+  let playPromise = bgAudio.play();
+
+  if (playPromise !== undefined) {
+    playPromise.then(_ => {
+      // Autoplay started successfully!
+      console.log("Background audio is playing.");
+    }).catch(error => {
+      // Autoplay was prevented.
+      // We'll wait for the first user interaction to start it.
+      console.log("Background audio autoplay was blocked. Waiting for user interaction.");
+      
+      // Create a "one-time" event listener
+      document.body.addEventListener('click', () => {
+        bgAudio.play();
+      }, { once: true }); // { once: true } makes the listener remove itself after firing once.
+    });
+  }
+}
+
+function playLevelUp(){ playBeep(900,0.18,'sine',0.12); setTimeout(()=>playBeep(1200,0.12,'sine',0.08),200); }
+function playAchievement(){ playBeep(600,0.12,'triangle',0.12); setTimeout(()=>playBeep(820,0.12,'triangle',0.12),140); }
+function playTradeSound(){ playBeep(540,0.06,'square',0.08); }
+
+/* Mute toggle */
+const muteBtn = document.getElementById('muteBtn');
+muteBtn.addEventListener('click', () => { mute = !mute; muteBtn.innerText = mute ? 'Unmute' : 'Mute'; });
+
+/* ===========================
+   Clock / Trading hours
+   =========================== */
+/* advance simulated clock: 1 real second = 1 simulated minute */
+function pnlCalc(){
+  pnl_var = (portfolio-base_pf);
+  return pnl_var;
+}
+function tickClock(){
+  simDate = new Date(simDate.getTime() + 60*1000); // +1 sim minute
+  const hh = simDate.getHours().toString().padStart(2,'0');
+  const mm = simDate.getMinutes().toString().padStart(2,'0');
+  document.getElementById('clock').innerText = `${hh}:${mm}`;
+
+  // when we pass beyond clock end, loop back to start (so simulation continues)
+  if (simDate.getHours() === CLOCK_END_HOUR && simDate.getMinutes() === 0) {
+    showDailyReport();
+    // loop back to start of day
+    simDate.setHours(CLOCK_START_HOUR,0,0,0);
+  }
+}
+setInterval(tickClock, SIM_MINUTE_MS);
+
+/* helper to check if we are in phone hours (9:30 - 18:00) */
+function isPhoneOpen(){
+  const h = simDate.getHours();
+  const m = simDate.getMinutes();
+
+  if (h < TRADING_START_HOUR || h >= TRADING_END_HOUR) {
+    return false;
+  }
+  if (h === TRADING_START_HOUR && m < TRADING_START_MIN) {
+    return false;
+  }
+  
+  // The ghost call to playAudio() has been removed.
+  return true;
+}
+
+/**
+ * Calculates the Total Capital At Risk (Total CAR) as a percentage of Net Worth.
+ *
+ * @returns {number} The current invested percentage (e.g., 5.0 for 5%).
+ */
+function calculateTotalCAR() {
+    // 1. Calculate Absolute Position Value (APV)
+    // We assume inventoryStocks is the main exposure vehicle for this metric
+    const marketMid = market.mid; // Get the current market price
+    const APV = Math.abs(inventoryStocks) * marketMid;
+
+    // 2. Calculate Total Proprietary P&L (TotalPropP&L)
+    // Sum the Mark-to-Market P&L for all open proprietary positions
+    let TotalPropPnL = 0;
+    
+    // openPositions is an array of objects from the game
+    openPositions.forEach(pos => {
+        if (pos.shares !== 0) {
+            // P&L = (Current Price - Open Price) * Shares
+            TotalPropPnL += (marketMid - pos.openPrice) * pos.shares;
+        }
+    });
+
+    // 3. Calculate Total Net Worth (TNW)
+    // TNW = Cash + Inventory MTM + Prop MTM PnL + Commission
+    const InventoryMTM = inventoryStocks * marketMid;
+    
+    // We need to decide how to handle the inventory's MTM value in the TNW denominator.
+    // For simplicity, we'll use: TNW = portfolio + Inventory MTM + Prop PnL + commission
+    totalNetWorth = portfolio + InventoryMTM + TotalPropPnL + commission;
+    
+    // Safety check: Avoid division by zero, though TNW should never be zero.
+    if (totalNetWorth <= 0) {
+        return 100; // Return max risk if net worth is wiped out
+    }
+
+    // 4. Calculate Total CAR Percentage
+    const TotalCAR_Percent = (APV / totalNetWorth) * 100;
+    
+    return TotalCAR_Percent;
+}
+
+/**
+ * Calculates the current total investment (cost/margin) tied up in openPositions.
+ * Returns 0 if no positions are open.
+ */
+function calculateTotalPropCost() {
+    let totalCost = 0;
+    // openPositions is assumed to be an array of objects or nulls (e.g., [null, {..}, null])
+    openPositions.forEach(pos => {
+        if (pos && pos.qty > 0) { 
+            // Only add cost for valid, non-zero quantity positions
+            // Cost = Entry Price * Quantity
+            totalCost += pos.qty * pos.entryPrice;
+        }
+    });
+    return totalCost; // This should correctly be 0 when all slots are null
+}
+
+/* ===========================
+   Market Events & News
+   =========================== */
+
+const newsDB = [
+  // --- Flavor News (High Frequency) ---
+  { type: 'FLAVOR', headline: "Market analysts predict a calm week ahead..." },
+  { type: 'FLAVOR', headline: "Amo Corp unveils the new AmoPhone 15 to mixed reviews." },
+  { type: 'FLAVOR', headline: "Traders await minutes from the latest Federal Reserve meeting." },
+  { type: 'FLAVOR', headline: "Speculation grows about a potential merger in the tech sector." },
+  { type: 'FLAVOR', headline: "Economic data shows inflation holding steady." },
+  { type: 'FLAVOR', headline: "CEO of major competitor steps down unexpectedly." },
+
+  // --- Impact Events (Lower Frequency) ---
+  { 
+    type: 'TREND',
+    headline: "Positive earnings surprise sends Amo Corp shares soaring!",
+    impact: { variable: 'marketTrend', value: 1.6, durationTicks: 45 }
+  },
+  { 
+    type: 'TREND',
+    headline: "Disappointing sales figures cause widespread sell-off.",
+    impact: { variable: 'marketTrend', value: -1.6, durationTicks: 45 }
+  },
+  {
+    type: 'JOLT',
+    headline: "Goldman Sachs upgrades Amo Corp to 'Strong Buy', citing innovation.",
+    impact: { percent: 0.035 } // Instant +3.5% price jump
+  },
+  {
+    type: 'JOLT',
+    headline: "Hindenburg Research releases short report on Amo Corp.",
+    impact: { percent: -0.025 } // Instant -2.5% price drop
+  },
+  { 
+    type: 'VOLATILITY',
+    headline: "Regulators announce investigation into unusual market activity.",
+    impact: { variable: 'noiseFactor', value: 10.0, durationTicks: 30 }
+  },
+  
+  // --- RARE "Limit Move" Events ---
+  {
+    type: 'LIMIT_MOVE',
+    headline: "!!! BREAKTHROUGH: Amo Corp announces revolutionary new battery technology !!!",
+    impact: { variable: 'marketTrend', value: 3, durationTicks: 30 } // Market melt-up for 30 secs
+  },
+  {
+    type: 'LIMIT_MOVE',
+    headline: "!!! CATASTROPHE: Critical flaw discovered in all Amo Corp products !!!",
+    impact: { variable: 'marketTrend', value: -5, durationTicks: 30 } // Market crash
+  }
+
+  
+];
+
+/* ===========================
+   Chart (line, blue)
+   =========================== */
+const ctx = document.getElementById('priceChart').getContext('2d');
+
+const priceChart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      {
+        label: 'Ask Price',
+        data: [],
+        borderColor: 'rgba(255, 255, 255, 0.9)', // Red for Ask
+        borderWidth: 0.5,
+        pointRadius: 0,
+        fill: '+1', // Fill the area TO the next dataset (the Bid)
+        backgroundColor: 'rgba(211, 211, 211, 0.2)', // Reddish fill for the spread itself
+      },
+      {
+        label: 'Bid Price',
+        data: [],
+        borderColor: 'rgba(255, 255, 255, 0.8)', // Green for Bid
+        borderWidth: 3.5,
+        pointRadius: 0,
+        // --- NEW GRADIENT LOGIC IS HERE ---
+        fill: 'start', // Fill the area from this line DOWN TO THE BOTTOM
+        backgroundColor: function(context) {
+          const chart = context.chart;
+          const {ctx, chartArea} = chart;
+          if (!chartArea) { return null; } // Return nothing if chart not ready
+          const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+          gradient.addColorStop(0, 'rgba(39, 185, 245, 0.6)'); // Dark orange at the top
+          gradient.addColorStop(1, 'rgba(0, 37, 196, 0.8)');   // Fades to transparent
+          return gradient;
+        },
+      },
+      {
+        label: 'Mid Price',
+        data: [],
+        borderColor: 'rgba(255, 255, 0, 0.39)', // Orange for Mid
+        borderWidth: 1,
+        pointRadius: 0,
+        borderDash: [5, 5], // Make it a dashed line
+        fill: false,
+      }
+    ]
+  },
+  options: {
+    // ... (Your other options like animation, scales, etc. remain the same)
+    animation: false,
+    maintainAspectRatio: false,
+    responsive: true,
+    scales: {
+      x: { 
+        display: false 
+      },
+      y: { 
+        beginAtZero: false,
+        grid: {
+            color: 'rgba(255,255,255,0.05)'
+        },
+        ticks: {
+            color: '#ccc'
+        }
+      }
+    },
+    plugins: {
+      legend: {
+          labels: {
+              color: '#eee'
+          }
+      }
+    },
+    interaction: {
+        intersect: false,
+        mode: 'index',
+    },
+  }
+});
+
+
+// Replace your entire tickMarket function with this new version
+
+function tickMarket() {
+  // --- 1. Calculate Price Change Components ---
+  const volumePressure = netVolumeSinceLastTick * volumeImpactFactor;
+  if (Math.random() > trendPersistence) {
+    marketTrend += (Math.random() - 0.5) * trendVolatility;
+    marketTrend = Math.max(-0.6, Math.min(0.6, marketTrend));
+  }
+  const trendComponent = marketTrend;
+  const noiseComponent = (Math.random() - 0.5) * noiseFactor;
+
+  // --- 2. Add the "Anti-Pin" Mean Reversion Force ---
+  // This is the key fix to prevent the price from getting stuck at $1.
+  // It provides a gentle upward "bounce" when the price is very low.
+  // This version adds a cap to the bounce force. It can be strong, but not infinite.
+  const reversionComponent = (market.mid > 0.1) ? Math.min(0.25, 0.08 / market.mid) : 0.08; 
+
+  // --- 3. Combine ALL forces for the final price change ---
+  const totalPriceChange = trendComponent + noiseComponent + volumePressure + reversionComponent;
+
+  // --- 4. Update the Mid-Price ---
+  market.mid += totalPriceChange;
+  
+  // Final safety check: If anything went wrong, reset to 1. This prevents NaN.
+  if (isNaN(market.mid) || market.mid <= 0) {
+    market.mid = 1;
+  }
+
+  // --- 5. Calculate the Fluctuating Spread AFTER the price is updated ---
+  const volatilityComponent = Math.abs(totalPriceChange) * VOLATILITY_SPREAD_FACTOR;
+  let newSpread = BASE_SPREAD + volatilityComponent;
+  currentSpread = Math.min(MAX_SPREAD, Math.max(BASE_SPREAD, newSpread));
+  
+  // --- 6. Calculate Bid and Ask ---
+  market.bid = market.mid - (currentSpread / 2);
+  market.ask = market.mid + (currentSpread / 2);
+
+  netVolumeSinceLastTick = 0;
+
+  // --- 7. Update All UI and Chart Elements ---
+  document.getElementById('market-price').innerText = `${market.bid.toFixed(2)} (Bid) / ${market.ask.toFixed(2)} (Ask)`;
+  
+  // Push new data to the chart
+  priceChart.data.labels.push('');
+  priceChart.data.datasets[0].data.push(market.ask);
+  priceChart.data.datasets[1].data.push(market.bid);
+  priceChart.data.datasets[2].data.push(market.mid);
+
+  // Trim old data to keep the chart scrolling
+  if (priceChart.data.labels.length > 50) {
+    priceChart.data.labels.shift();
+    priceChart.data.datasets.forEach(dataset => dataset.data.shift());
+  }
+  
+  
+  priceChart.update();
+
+
+
+  updateTotal();
+  updateInfo();
+  renderPositionsPanel();
+  checkMissions();
+}
+
+setInterval(tickMarket, 2000); //MARKET TIMER
+
+/* ===========================
+   Trading station functions
+   =========================== */
+function changeQty(amount){
+  qty += amount;
+  if (qty < 0) qty = 0;
+  document.getElementById('qty-panel').innerText = qty;
+  updateTotal();
+}
+function updateTotal(){
+  document.getElementById('total-value').innerText = (qty * market.mid).toFixed(2);
+  document.getElementById('trade-commission').innerText = (qty * market.mid * commissionRateBase).toFixed(2);
+}
+
+/*function buyStock(){
+  if (qty <= 0) return;
+  const cost = qty * market.ask;
+  if (portfolio >= cost){
+    portfolio -= cost;
+    stocks += qty;
+    costBasis += cost;
+    last_price = market.mid;
+    total_trade_counter +=1;
+    netVolumeSinceLastTick += qty;
+    avg_stock_price = stocks > 0 ? costBasis / stocks : 0;
+    addXP(Math.max(1, Math.round(qty/10)));
+    acceptedTradesCounter++;
+    playTradeSound();
+    updateInfo(); 
+    checkObjectives();
+  } else { toast('Not enough cash', 'error'); }
+}
+
+function sellStock(){
+  if (qty <= 0) return;
+  if (stocks >= qty){
+    const proceed = qty * market.bid;
+    portfolio += proceed;
+    // compute avg cost and reduce costBasis proportionally
+    const avgCost = stocks > 0 ? (costBasis / stocks) : 0;
+    const costRemoved = avgCost * qty;
+    costBasis -= costRemoved;
+    stocks -= qty;
+    last_price = market.mid;
+    total_trade_counter +=1;
+    netVolumeSinceLastTick -= qty;
+    const earnedComm = proceed * commissionRateBase;
+    commission += earnedComm;
+    addXP(Math.max(1, Math.round(qty/10)));
+    acceptedTradesCounter++;
+    playTradeSound();
+    updateInfo(); checkObjectives();
+  } else { toast('Not enough shares','error'); }
+}
+
+function updateInfo(){
+  document.getElementById('portfolio').innerText = portfolio.toFixed(2);
+  document.getElementById('stocks').innerText = stocks;
+  avg_stock_price = stocks > 0 ? costBasis / stocks : 0;
+  document.getElementById('avg_p').innerText = avg_stock_price.toFixed(2);
+  document.getElementById('commission').innerText = commission.toFixed(2);
+  // total (realized + unrealised)
+  const unrealised = stocks * (market.mid - avg_stock_price);
+  document.getElementById('unrealised').innerText = unrealised.toFixed(2);
+  const totalNet = portfolio + (stocks * market.mid);
+  document.getElementById('pnl').innerText = (totalNet - base_pf).toFixed(2);
+  document.getElementById('ratio').innerText = (((totalNet - base_pf)/base_pf)*100).toFixed(2);
+}*/
+
+
+/* ===========================
+   Position Management (3-Slot System with Shorting)
+   =========================== */
+
+    function buyToInventory() {
+      if (qty <= 0) return;
+
+      // --- RISK CHECK START ---
+      const currentTNW = totalNetWorth;
+      const potentialNewInventoryStocks = inventoryStocks + qty;
+      const potentialAPV = Math.abs(potentialNewInventoryStocks) * market.mid;
+      const potentialTotalCAR = (potentialAPV / currentTNW) * 100;
+
+      if (potentialTotalCAR > MAX_INVESTED_PERCENTAGE) {
+        toast(`Risk exceeded! Position size would be too large (${potentialTotalCAR.toFixed(2)}% vs ${MAX_INVESTED_PERCENTAGE}% limit).`, 'error');
+        return; // ABORT THE TRADE
+      }
+      // --- RISK CHECK END ---
+
+      const cost = qty * market.ask;
+      if (portfolio < cost) {
+        toast('Not enough cash in portfolio', 'error');
+        return;
+      }
+
+      portfolio -= cost;
+      netVolumeSinceLastTick += qty;
+      
+      // Update inventory cost basis
+      const oldTotalCost = inventoryStocks * inventoryAvgPrice;
+      const newTotalCost = oldTotalCost + cost;
+      inventoryStocks += qty;
+      inventoryAvgPrice = inventoryStocks > 0 ? newTotalCost / inventoryStocks : 0;
+      
+      toast(`Bought ${qty} to inventory`, 'success');
+      playTradeSound();
+      updateInfo();
+    }
+
+    function sellFromInventory() {
+      if (qty <= 0) return;
+      if (inventoryStocks < qty) {
+        toast('Not enough shares in inventory to sell', 'error');
+        return;
+      }
+
+      // --- RISK CHECK START ---
+      const currentTNW = calculateTotalNetWorth();
+      // Selling means subtracting qty, which increases ABS risk if we transition to a short position
+      const potentialNewInventoryStocks = inventoryStocks - qty; 
+      const potentialAPV = Math.abs(potentialNewInventoryStocks) * market.mid;
+      const potentialTotalCAR = (potentialAPV / currentTNW) * 100;
+
+      if (potentialTotalCAR > MAX_INVESTED_PERCENTAGE) {
+        toast(`Risk exceeded! Selling ${qty} would create an unacceptably large short position (${potentialTotalCAR.toFixed(2)}% vs ${MAX_INVESTED_PERCENTAGE}% limit).`, 'error');
+        return; // ABORT THE TRADE
+      }
+      // --- RISK CHECK END ---
+
+      const proceeds = qty * market.bid;
+      portfolio += proceeds;
+      netVolumeSinceLastTick -= qty;
+      inventoryStocks -= qty;
+      if (inventoryStocks === 0) {
+        inventoryAvgPrice = 0; // Reset avg price if we sell everything
+      }
+
+      toast(`Sold ${qty} from inventory`, 'success');
+      playTradeSound();
+      updateInfo();
+    }
+
+
+    // --- Quote Handling Master Function ---
+
+    function acceptQuote(type) {
+      if (!currentQuote) return;
+      
+      const q = currentQuote;
+      let tradeSuccess = false;
+
+      // Helper variables for risk check in this function
+      let potentialNewInventoryStocks = inventoryStocks;
+      const currentTNW = totalNetWorth;
+
+      if (type === 'TAKE_POSITION') {
+        // --- Logic for the "Take Position" button ---
+        // This uses the advanced netting logic we already built.
+        const tradeDirection = (q.direction === 'BUY') ? 'BUY' : 'SELL';
+        tradeSuccess = executeClientTrade(tradeDirection, q.qty, q.price);
+
+      } else if (type === 'QUOTE') {
+        // --- NEW Logic for the "Quote" button ---
+        if (q.direction === 'SELL') { // Client buys from us, we SELL from inventory
+
+          potentialNewInventoryStocks = inventoryStocks - q.qty;
+            
+          // Risk Check: Ensure the resulting short position isn't too large
+          const potentialAPV = Math.abs(potentialNewInventoryStocks) * market.mid;
+          const potentialTotalCAR = (potentialAPV / currentTNW) * 100;
+
+          if (potentialTotalCAR > MAX_INVESTED_PERCENTAGE) {
+              toast(`Quote rejected! Accepting would exceed the ${MAX_INVESTED_PERCENTAGE}% risk limit.`, 'error');
+              return; 
+          }
+          if (inventoryStocks >= q.qty) {
+            portfolio += q.qty * q.price;
+            inventoryStocks -= q.qty;
+            netVolumeSinceLastTick -= q.qty;
+            toast(`Quoted ${q.qty} to client from inventory.`, 'success');
+            tradeSuccess = true;
+          } else {
+            toast('Not enough shares in inventory to quote client!', 'error');
+          }
+        } else { // Client sells to us, we BUY to inventory
+
+          potentialNewInventoryStocks = inventoryStocks + q.qty;
+            
+          // Risk Check: Ensure the resulting long position isn't too large
+          const potentialAPV = Math.abs(potentialNewInventoryStocks) * market.mid;
+          const potentialTotalCAR = (potentialAPV / currentTNW) * 100;
+
+          if (potentialTotalCAR > MAX_INVESTED_PERCENTAGE) {
+              toast(`Quote rejected! Accepting would exceed the ${MAX_INVESTED_PERCENTAGE}% risk limit.`, 'error');
+              return;
+          } 
+          const cost = q.qty * q.price;
+          if (portfolio >= cost) {
+            portfolio -= cost;
+            const oldTotalCost = inventoryStocks * inventoryAvgPrice;
+            inventoryStocks += q.qty;
+            inventoryAvgPrice = (oldTotalCost + cost) / inventoryStocks;
+            netVolumeSinceLastTick += q.qty;
+            toast(`Quoted ${q.qty} from client to inventory.`, 'success');
+            tradeSuccess = true;
+          } else {
+            toast('Not enough cash to quote client!', 'error');
+          }
+        }
+      }
+
+      // --- Post-Trade Actions ---
+      if (tradeSuccess) {
+        const earnedComm = (q.direction === 'SELL') ? (q.qty * q.price * commissionRateBase) : 0;
+        commission += earnedComm;
+        chemistry[q.client] = (chemistry[q.client] || 0) + 1;
+        // ... any other game mechanics for a successful trade
+        playTradeSound();
+      }
+
+      updateInfo(); // CRITICAL: This updates all top panels
+      
+      // Cleanup
+      currentQuote = null;
+      updateQuotePanel();
+      resetLineForClient(q.client);
+      checkMissions();
+    }
+
+  function renderPositionsPanel() {
+    const listEl = document.getElementById('positions-list');
+    listEl.innerHTML = ''; // Clear the panel for re-render
+
+    for (let i = 0; i < MAX_POSITIONS; i++) {
+      const pos = openPositions[i];
+      const row = document.createElement('div');
+      row.className = 'position-row';
+
+      if (pos) {
+        // --- Render an ACTIVE position ---
+        const isLong = pos.type === 'LONG';
+        const marketPrice = isLong ? market.bid : market.ask;
+        const currentValue = pos.qty * marketPrice;
+        const pnl = isLong ? (currentValue - (pos.qty * pos.entryPrice)) : ((pos.qty * pos.entryPrice) - currentValue);
+
+        const pnlClass = pnl >= 0 ? 'pnl-profit' : 'pnl-loss';
+        const typeClass = isLong ? 'pos-type-long' : 'pos-type-short';
+        row.classList.add(typeClass);
+
+        row.innerHTML = `
+          <div>${pos.type} / ${pos.qty}</div>
+          <div>€${pos.entryPrice.toFixed(2)}</div>
+          <div>€${marketPrice.toFixed(2)}</div>
+          <div class="${pnlClass}">${pnl >= 0 ? '+' : ''}€${pnl.toFixed(2)}</div>
+          <div class="position-actions">
+            <button class="btn sell" onclick="closePosition(${i})">Close</button>
+          </div>
+        `;
+      } else {
+        // --- Render an EMPTY slot ---
+        row.classList.add('empty');
+        row.innerHTML = `<div>--- NO POSITION ---</div>`;
+      }
+      listEl.appendChild(row);
+    }
+  }
+
+  function openPosition(type) {
+    const firstEmptySlot = openPositions.findIndex(p => p === null);
+    if (firstEmptySlot === -1) {
+      toast('No empty position slots available!', 'error');
+      return;
+    }
+    if (qty <= 0) {
+      toast('Set quantity before opening a position', 'error');
+      return;
+    }
+    
+    const entryPrice = (type === 'LONG') ? market.ask : market.bid;
+    // For shorting, the "cost" is a margin/collateral held, not a direct purchase.
+    const cost = qty * entryPrice; 
+
+    if (portfolio < cost) {
+      toast('Not enough cash for margin requirement', 'error');
+      return;
+    }
+    
+    // For both longs and shorts, cash is put aside.
+    portfolio -= cost;
+    netVolumeSinceLastTick += (type === 'LONG') ? qty : -qty;
+
+    openPositions[firstEmptySlot] = {
+      type: type,
+      qty: qty,
+      entryPrice: entryPrice,
+    };
+    
+    toast(`${type} position opened: ${qty} @ ${entryPrice.toFixed(2)}`, 'success');
+    playTradeSound();
+    updateInfo(); // Update top panels
+    renderPositionsPanel(); // Update the positions panel
+    checkMissions();
+  }
+
+  const tickerTape = document.getElementById('ticker-tape');
+
+function applyNewsImpact(impact) {
+  toast(`EVENT: ${impact.percent ? 'Price Jolt!' : impact.variable + ' affected!'}`, 'info');
+
+  if (impact.percent) {
+    // --- Handle instant price JOLT ---
+    market.mid *= (1 + impact.percent);
+    return; // Jolt is a one-time event, no reversal needed.
+  }
+
+  // --- Handle temporary variable changes (Trend, Volatility) ---
+  const originalValue = window[impact.variable];
+  
+  // Directly SET the variable to dominate the market, don't just add to it.
+  window[impact.variable] = impact.value;
+
+  // Schedule the effect to be reversed later
+  const durationMs = impact.durationTicks * 5000;
+  setTimeout(() => {
+    // Restore the original value
+    window[impact.variable] = originalValue;
+    toast(`EVENT ENDED: Market returning to normal.`, 'info');
+  }, durationMs);
+}
+
+function spawnNewsItem() {
+  let newsItem;
+  
+  // --- NEW: Lower the frequency of impact events ---
+  const isImpactEvent = Math.random() < 0.20; // 20% chance of an impact event
+
+  if (isImpactEvent) {
+    const impactEvents = newsDB.filter(item => item.type !== 'FLAVOR');
+    newsItem = impactEvents[Math.floor(Math.random() * impactEvents.length)];
+  } else {
+    const flavorEvents = newsDB.filter(item => item.type === 'FLAVOR');
+    newsItem = flavorEvents[Math.floor(Math.random() * flavorEvents.length)];
+  }
+  
+  const newItemEl = document.createElement('span');
+  newItemEl.className = 'ticker-item';
+  newItemEl.innerText = newsItem.headline;
+  
+  if (newsItem.impact) {
+    newItemEl.classList.add('impact');
+    // Apply the impact slightly before it's fully visible
+    setTimeout(() => applyNewsImpact(newsItem.impact), 3000); 
+  }
+  
+  tickerTape.appendChild(newItemEl);
+
+  // Housekeeping (same as before)
+  if (tickerTape.children.length > 20) {
+    tickerTape.removeChild(tickerTape.firstChild);
+  }
+}
+
+// --- Smooth Animation Loop using requestAnimationFrame ---
+let tickerPosition = 0;
+function animateTicker() {
+    tickerPosition -= 1; // Adjust this value to change scroll speed
+    
+    // If the first item is completely off-screen, remove it and reset position
+    if (tickerTape.firstChild && tickerPosition < -tickerTape.firstChild.offsetWidth) {
+        tickerPosition += tickerTape.firstChild.offsetWidth;
+        tickerTape.removeChild(tickerTape.firstChild);
+    }
+    
+    tickerTape.style.transform = `translateX(${tickerPosition}px)`;
+    
+    requestAnimationFrame(animateTicker);
+}
+
+  function closePosition(slotIndex) {
+    const pos = openPositions[slotIndex];
+    if (!pos) return;
+
+    const isLong = pos.type === 'LONG';
+    const exitPrice = isLong ? market.bid : market.ask;
+    
+    const initialCost = pos.qty * pos.entryPrice;
+    const closingValue = pos.qty * exitPrice;
+    
+    // When closing, you get back the closing value + your original cost.
+    portfolio += initialCost + (closingValue - initialCost);
+    netVolumeSinceLastTick += isLong ? -pos.qty : pos.qty; // Reverse the volume
+    
+    toast(`Closed ${pos.type} position`, 'success');
+    playTradeSound();
+    
+    openPositions[slotIndex] = null; // Free up the slot
+    updateInfo();
+    renderPositionsPanel();
+    checkMissions();
+  }
+
+  // Add event listener for the new "Close All" button
+  document.getElementById('close-all-btn').addEventListener('click', () => {
+    for (let i = 0; i < MAX_POSITIONS; i++) {
+      if (openPositions[i]) {
+        closePosition(i);
+      }
+    }
+  });
+
+  // The main BUY and SELL buttons now use the new logic
+  function buyStock() { openPosition('LONG'); }
+  function sellStock() { openPosition('SHORT'); }
+
+  // The new updateInfo function summarizes the 3 slots
+  function updateInfo() {
+    // --- Calculate net stocks from prop positions ---
+    let propNetStocks = 0;
+    let propPositionsValue = 0; // The current market value of all prop positions
+    
+    openPositions.forEach(pos => {
+      if (!pos) return;
+      if (pos.type === 'LONG') {
+        propNetStocks += pos.qty;
+        propPositionsValue += pos.qty * market.mid;
+      } else { // SHORT
+        propNetStocks -= pos.qty;
+        // The liability of a short position is its current market value
+        const initialValue = pos.qty * pos.entryPrice;
+        const currentValue = pos.qty * market.mid;
+        propPositionsValue += (initialValue - currentValue);
+      }
+    });
+
+    // --- Combine with inventory ---
+    stocks = inventoryStocks + propNetStocks; // Grand total of shares
+
+    // --- Calculate total net worth ---
+    const inventoryValue = inventoryStocks * market.mid;
+    const totalNetWorth = portfolio + inventoryValue + propPositionsValue;
+
+    // --- Update Top Panels ---
+    document.getElementById('portfolio').innerText = portfolio.toFixed(2);
+    document.getElementById('stocks').innerText = stocks;
+    document.getElementById('avg_p').innerText = '---';
+    document.getElementById('unrealised').innerText = '---';
+    document.getElementById('commission').innerText = commission.toFixed(2);
+    document.getElementById('pnl').innerText = (totalNetWorth - base_pf).toFixed(2);
+    document.getElementById('ratio').innerText = (((totalNetWorth - base_pf)/base_pf)*100).toFixed(2);
+  }
+
+  /* ===========================
+   Position Management (v3 - with Advanced Quote Handling)
+   =========================== */
+
+// ... (keep the other functions from this section like renderPositionsPanel, openPosition, closePosition)
+
+  function executeClientTrade(direction, qty, price) {
+    let remainingQty = qty;
+    
+    // --- PRIORITY 1: Try to fill an empty slot first ---
+    const emptySlotIndex = openPositions.findIndex(p => p === null);
+    if (emptySlotIndex !== -1) {
+      const type = (direction === 'BUY') ? 'LONG' : 'SHORT';
+      const cost = remainingQty * price;
+
+      // --- RISK CHECK 1: CHECK CAPITAL ALLOCATION FOR NEW POSITION ---
+      const currentPropCost = calculateTotalPropCost();
+      const potentialNewPropCost = currentPropCost + cost; // Proposed total cost
+      const currentTNW = totalNetWorth; // Assuming this is available
+
+      const potentialAllocation = (potentialNewPropCost / currentTNW) * 100;
+      
+      if (potentialAllocation > MAX_PROP_ALLOCATION_PERCENTAGE) {
+          toast(`Prop risk exceeded! Cost would push total allocation to ${potentialAllocation.toFixed(2)}% (Max ${MAX_PROP_ALLOCATION_PERCENTAGE}%).`, 'error');
+          return false; // ABORT TRADE
+      }
+      // --- END RISK CHECK 1 ---
+
+      if (portfolio < cost) {
+        toast('Not enough cash to accept client quote', 'error');
+        return false; // Indicate failure
+      }
+
+      portfolio -= cost;
+      netVolumeSinceLastTick += (type === 'LONG') ? remainingQty : -remainingQty;
+      
+      openPositions[emptySlotIndex] = { type, qty: remainingQty, entryPrice: price };
+      toast(`Client order filled in new slot.`, 'success');
+      return true; // Indicate success
+    }
+
+    // --- PRIORITY 2: Netting against existing positions ---
+    // Netting reduces risk (by closing positions), so no check is needed here.
+    toast('Desk is full. Netting against existing positions...', 'info');
+    
+    const opposingType = (direction === 'BUY') ? 'SHORT' : 'LONG';
+    
+    const positionsToNet = [];
+    openPositions.forEach((pos, index) => {
+      if (pos && pos.type === opposingType) {
+        positionsToNet.push({ pos, index });
+      }
+    });
+
+    // Closing out opposing positions... (Rest of Priority 2 logic remains the same)
+    for (const item of positionsToNet) {
+        if (remainingQty <= 0) break;
+
+        const tradeableQty = Math.min(remainingQty, item.pos.qty);
+        
+        // ... (existing netting calculation for portfolio/PnL) ...
+        
+        const posToClose = openPositions[item.index];
+        const isLong = posToClose.type === 'LONG';
+        const exitPrice = isLong ? market.bid : market.ask; // Use market price for netting
+        
+        const initialCost = tradeableQty * posToClose.entryPrice;
+        const closingValue = tradeableQty * exitPrice;
+        
+        portfolio += initialCost + (closingValue - initialCost);
+        netVolumeSinceLastTick += isLong ? -tradeableQty : tradeableQty;
+        
+        if (tradeableQty >= posToClose.qty) {
+            openPositions[item.index] = null;
+        } else {
+            posToClose.qty -= tradeableQty;
+        }
+        
+        remainingQty -= tradeableQty;
+    }
+    
+    // --- PRIORITY 3: Handle any surplus by opening a new position ---
+    if (remainingQty > 0) {
+      const newEmptySlotIndex = openPositions.findIndex(p => p === null);
+      if (newEmptySlotIndex !== -1) {
+          // We vacated a slot, now we can open a new position for the remainder
+          const type = (direction === 'BUY') ? 'LONG' : 'SHORT';
+          const cost = remainingQty * price;
+
+          // --- RISK CHECK 2: CHECK CAPITAL ALLOCATION FOR SURPLUS POSITION ---
+          const currentPropCost = calculateTotalPropCost();
+          const potentialNewPropCost = currentPropCost + cost; 
+          const potentialAllocation = (potentialNewPropCost / currentTNW) * 100;
+          
+          if (potentialAllocation > MAX_PROP_ALLOCATION_PERCENTAGE) {
+              toast(`Prop risk exceeded! Surplus cost would push total allocation to ${potentialAllocation.toFixed(2)}% (Max ${MAX_PROP_ALLOCATION_PERCENTAGE}% limit).`, 'error');
+              // Note: The netting (Priority 2) part is irreversible, but the surplus is aborted.
+          }
+          // --- END RISK CHECK 2 ---
+          else if (portfolio < cost) {
+            toast('Not enough cash for surplus order amount', 'error');
+            // Note: The previous parts of the trade are already done.
+          } else {
+            portfolio -= cost;
+            netVolumeSinceLastTick += (type === 'LONG') ? remainingQty : -remainingQty;
+            openPositions[newEmptySlotIndex] = { type, qty: remainingQty, entryPrice: price };
+            toast('Client order surplus filled in new slot.', 'info');
+          }
+      } else {
+        // This can happen if the client order was all "with-flow" (e.g. BUY into only LONGs)
+        toast('Could not fully fill client order, desk is full.', 'error');
+      }
+    }
+
+    return true; // The operation was (at least partially) successful
+  }
+  /* ===========================
+    Modal UI Functions
+    =========================== */
+  const reportModal = document.getElementById('report-modal');
+  const modalCloseBtn = document.getElementById('modal-close-btn');
+
+  function showDailyReport() {
+    // Calculate final P&L for the report
+    const finalPnl = (portfolio - base_pf);
+
+    // Populate the modal with the report data
+    const modalBody = document.getElementById('modal-body');
+    modalBody.innerHTML = `
+      <p>Portfolio P&L: <span>€${finalPnl.toFixed(2)}</span></p>
+      <p>Commissions Earned: <span>€${commission.toFixed(2)}</span></p>
+      <p>Ending Shares: <span>${stocks}</span></p>
+      <p>Total Trades: <span>${total_trade_counter}</span></p>
+    `;
+
+    // Show the modal
+    reportModal.classList.add('active');
+  }
+
+  function hideDailyReport() {
+    reportModal.classList.remove('active');
+  }
+
+  // Event listeners to close the modal
+  modalCloseBtn.addEventListener('click', hideDailyReport);
+  reportModal.addEventListener('click', (event) => {
+    // Close only if the overlay (background) is clicked, not the content box
+    if (event.target === reportModal) {
+      hideDailyReport();
+    }
+  });
+
+
+
+/* ===========================
+   Turret setup & behavior
+   =========================== */
+const turretDiv = document.getElementById('turret');
+clients.forEach(name => {
+  const el = document.createElement('div');
+  el.className = 'line';
+  el.innerHTML = `<span>${name} <small style="color:#bdbdbd">(<span class="chem">0</span>)</small></span><span class="led"></span>`;
+  turretDiv.appendChild(el);
+  const led = el.querySelector('.led');
+  turretLines.push({ el, led, client: name, blinkInterval: null, missedTimeout: null, active:false });
+  chemistry[name] = 0;
+});
+
+
+
+/* clicking a line picks up (if blinking) and creates quote for that client if none exists */
+turretLines.forEach(lineObj => {
+  lineObj.el.addEventListener('click', () => {
+    // only allow answering during phone hours
+    if (!isPhoneOpen()) { toast('Outside trading phone hours','error'); return; }
+
+    if (lineObj.blinkInterval) {
+      stopBlink(lineObj);
+      lineObj.active = true;
+      lineObj.led.style.background = 'green';
+      playRing();
+    }
+    if (!currentQuote) {
+      currentQuote = generateQuote(lineObj.client);
+      updateQuotePanel();
+    }
+  });
+});
+
+/* start blinking for a chosen line */
+function startBlink(lineObj){
+  if (lineObj.blinkInterval) return;
+  let on = true;
+  lineObj.blinkInterval = setInterval(() => {
+    lineObj.led.style.background = on ? 'orange' : 'green';
+    on = !on;
+  }, 500);
+  // ring sound every time it starts
+  playRing();
+  // missed timeout
+  lineObj.missedTimeout = setTimeout(() => {
+    stopBlink(lineObj);
+    lineObj.active = false;
+    lineObj.led.style.background = 'green';
+    // slight penalty could be applied here (not aggressive)
+  }, 18000);
+}
+function playRing(){
+  // rapid two-tone ring
+  ring.play();
+}
+/* stop blink and clear timeouts */
+function stopBlink(lineObj){
+  if (lineObj.blinkInterval){ clearInterval(lineObj.blinkInterval); lineObj.blinkInterval = null; }
+  if (lineObj.missedTimeout){ clearTimeout(lineObj.missedTimeout); lineObj.missedTimeout = null; }
+  lineObj.led.style.background = 'green';
+}
+
+/* reset line by client name */
+function resetLineForClient(clientName){
+  const line = turretLines.find(l => l.client === clientName);
+  if (!line) return;
+  stopBlink(line);
+  line.active = false;
+  line.led.style.background = 'green';
+}
+
+/* schedule calls — only schedule rings when currentQuote is null and during phone hours */
+(function scheduleCalls(){
+  function scheduleNext(){
+    const delay = 10000 + Math.random() * 10000; // 10-20s
+    setTimeout(() => {
+      // ring logic only within phone open hours
+      if (isPhoneOpen() && !currentQuote) {
+        const idle = turretLines.filter(l => !l.active && !l.blinkInterval);
+        if (idle.length > 0) {
+          // ensure usually 1-2 lines ringing: check how many currently blinking
+          const currentlyBlinking = turretLines.filter(l=>l.blinkInterval).length;
+          if (currentlyBlinking < 3 || Math.random() < 0.15) {
+            const pick = idle[Math.floor(Math.random()*idle.length)];
+            startBlink(pick);
+          }
+        }
+      }
+      scheduleNext();
+    }, delay);
+  }
+  scheduleNext();
+})();
+
+/* ===========================
+   Quote generation: price influenced by chemistry (reputation)
+   =========================== */
+  function generateQuote(client) {
+    // ... (The original full logic for generating a quote)
+    const r = Math.random();
+    let qtyOffer;
+    if (r < 0.6) qtyOffer = Math.floor(Math.random()*50)+1;
+    else if (r < 0.8) qtyOffer = Math.floor(Math.random()*150)+51;
+    else if (r < 0.9) qtyOffer = Math.floor(Math.random()*300)+201;
+    else qtyOffer = Math.floor(Math.random()*1000)+501;
+    const direction = Math.random() < 0.5 ? 'SELL' : 'BUY';
+    const chemEffect = Math.min(0.03, (chemistry[client] || 0) * 0.002);
+    const baseOffset = (Math.random() - 0.5) * 0.10;
+    let priceMultiplier = 1 + baseOffset;
+    if (direction === 'SELL') priceMultiplier += chemEffect;
+    else priceMultiplier -= chemEffect;
+    const price = +(market.mid * priceMultiplier).toFixed(2);
+    return { client, direction, qty: qtyOffer, price };
+  }
+
+/* update quote panel */
+function updateQuotePanel(){
+  if (!currentQuote){
+    document.getElementById('quote-client').innerText = 'No active quote';
+    document.getElementById('quote-direction').innerText = '';
+    document.getElementById('quote-qty').innerText = '';
+    document.getElementById('quote-price').innerText = '';
+    document.getElementById('quote-total').innerText = '';
+    document.getElementById('quote-commission').innerText = '';
+    return;
+  }
+  const q = currentQuote;
+  document.getElementById('quote-client').innerText = 'Client: ' + q.client;
+  document.getElementById('quote-direction').innerText = 'Direction: ' + q.direction;
+  document.getElementById('quote-qty').innerText = 'Qty: ' + q.qty;
+  document.getElementById('quote-price').innerText = 'Price: €' + q.price.toFixed(2);
+  const total = q.qty * q.price;
+  document.getElementById('quote-total').innerText = 'Total: €' + total.toFixed(2);
+  const commVal = q.direction === 'SELL' ? (total * commissionRateBase) : 0; // commission shown when we SELL (client buys)
+  // show commission that we'd earn if we sell to them
+  document.getElementById('quote-commission').innerText = 'Commission (if SELL): €' + commVal.toFixed(2);
+}
+
+/* ===========================
+   Accept / Refuse quote (fixed: add commission to top panel on accept)
+   =========================== */
+  function acceptCurrentQuote() {
+    if (!currentQuote) return;
+
+    const q = currentQuote;
+    const client = q.client;
+    
+    // Translate the client's action into our action
+    // If client wants to SELL (they buy from us), our trade direction is SELL.
+    // If client wants to BUY (they sell to us), our trade direction is BUY.
+    const tradeDirection = (q.direction === 'SELL') ? 'SELL' : 'BUY';
+
+    // --- Call the new master function ---
+    const tradeSuccess = executeClientTrade(tradeDirection, q.qty, q.price);
+
+    if (tradeSuccess) {
+      // --- This part only runs if the trade was successful ---
+      const earnedComm = (q.direction === 'SELL') ? (q.qty * q.price * commissionRateBase) : 0;
+      commission += earnedComm;
+      
+      // Game mechanics
+      chemistry[client] = (chemistry[client] || 0) + 1;
+      addXP(Math.floor(Math.min(300, q.qty * q.price / 250)));
+      acceptedTradesCounter++;
+      
+      // Check objectives, play sounds, etc.
+      playTradeSound();
+    }
+
+    // --- This part runs regardless, to clean up the UI ---
+    // The bug fix is implicit: updateInfo() is now the single source of truth
+    updateInfo();
+    renderPositionsPanel();
+
+    // Clear the current quote and reset the turret line
+    currentQuote = null;
+    updateQuotePanel();
+    resetLineForClient(client);
+    updateGamification();
+  }
+/* refuse quote */
+function refuseCurrentQuote(){
+  if (!currentQuote) return;
+  const client = currentQuote.client;
+  // small chemistry penalty could be applied (currently none)
+  currentQuote = null;
+  updateQuotePanel();
+  resetLineForClient(client);
+  updateGamification();
+}
+
+/* ===========================
+   Gamification: XP, Level, Objectives, Achievements, Toasts
+   =========================== */
+
+
+  // --- NOUVEAU: Mission Control Variables ---
+  const MISSION_SLOTS = {
+      CRUCIAL: 'slot-crucial',
+      STANDARD_A: 'slot-standard-a',
+      STANDARD_B: 'slot-standard-b'
+  };
+
+  const QUEST_TYPE = {
+      TRADE_COUNT: 'tradeCount',
+      COMMISSION_TARGET: 'commissionTarget',
+      BALANCE_TARGET: 'balanceTarget',
+      CLIENT_CHEMISTRY: 'clientChemistry'
+  };
+
+  let activeMissions = {
+      [MISSION_SLOTS.CRUCIAL]: null,
+      [MISSION_SLOTS.STANDARD_A]: null,
+      [MISSION_SLOTS.STANDARD_B]: null
+  };
+
+  // Base XP/Cash rewards for different types of missions
+  // --- NOUVEAU: Mission Control Variables ---
+// ... (autres variables comme MISSION_SLOTS, QUEST_TYPE, activeMissions, etc.)
+
+  // --- NOUVEAU: Mission Control Variables ---
+// ... (autres variables comme MISSION_SLOTS, QUEST_TYPE, activeMissions, etc.)
+
+  const BASE_REWARDS = {
+      STANDARD: { xp: 40, cash: 500 },
+      CRUCIAL: { xp: 120, cash: 2000 }
+  };
+
+  const MISSION_POOL = {
+      CRUCIAL: [
+          {
+              id: 'c_001', title: 'The Quarterly Mandate',
+              description: 'Achieve a net portfolio P&L increase of $10,000.',
+              type: QUEST_TYPE.BALANCE_TARGET, target: 10000,
+              durationSec: 15 * 60,
+              progressFn: () => (portfolio + (inventoryStocks * market.mid) + getTotalPositionsPnl() - base_pf), 
+              reward: BASE_REWARDS.CRUCIAL,
+          },
+          {
+              id: 'c_002', title: 'Crisis Management',
+              description: 'Execute 3 successful net-out trades (Prop. position closed in profit).',
+              type: QUEST_TYPE.TRADE_COUNT, target: 3,
+              durationSec: 10 * 60,
+              progressFn: () => total_trade_counter,
+              reward: BASE_REWARDS.CRUCIAL,
+          }
+      ],
+      STANDARD: [
+          {
+              id: 's_001', title: 'First Steps',
+              description: 'Execute your first trade (any client quote or prop trade).',
+              type: QUEST_TYPE.TRADE_COUNT, target: 1,
+              durationSec: 5 * 60, 
+              progressFn: () => total_trade_counter,
+              reward: BASE_REWARDS.STANDARD,
+          },
+          {
+              id: 's_002', title: 'Inventory Accumulation',
+              description: 'Acquire 500 stocks in your inventory.',
+              type: QUEST_TYPE.TRADE_COUNT, target: 500, // On utilise TRADE_COUNT pour traquer les stocks
+              durationSec: 8 * 60,
+              progressFn: () => inventoryStocks, // <-- NOUVEAU: Suit l'inventaire
+              reward: BASE_REWARDS.STANDARD,
+          },
+          {
+              id: 's_003', title: 'Fee Harvester',
+              description: 'Accumulate an additional $100 in commissions.',
+              type: QUEST_TYPE.COMMISSION_TARGET, target: 100,
+              durationSec: 12 * 60,
+              progressFn: () => commission,
+              reward: BASE_REWARDS.REWARDS,
+          }
+      ]
+  };
+
+  // --- HELPER FUNCTION FOR BALANCE TARGET ---
+  function getTotalPositionsPnl() {
+      let totalPnl = 0;
+      openPositions.forEach(pos => {
+          if (!pos) return;
+          const isLong = pos.type === 'LONG';
+          const marketPrice = isLong ? market.bid : market.ask;
+          const pnl = isLong ? (pos.qty * marketPrice - pos.qty * pos.entryPrice) : (pos.qty * pos.entryPrice - pos.qty * marketPrice);
+          totalPnl += pnl;
+      });
+      return totalPnl;
+  }
+
+  // --- NOUVEAU: Mission Control Functions ---
+
+    function generateMission(type) {
+      // 1. Filtrer les missions disponibles
+      const pool = MISSION_POOL[type].filter(m => {
+          // Empêche de refaire la mission "First Steps" si on a déjà trade
+          return m.id !== 's_001' || total_trade_counter === 0;
+      });
+
+      if (pool.length === 0) return null;
+      
+      // 2. Sélectionner une mission au hasard
+      const sourceMission = pool[Math.floor(Math.random() * pool.length)];
+
+      // --- CORRECTION CRITIQUE ICI ---
+      // On utilise le spread operator (...) pour cloner l'objet tout en GARDANT la fonction progressFn
+      const missionTemplate = { ...sourceMission }; 
+      
+      // 3. Personnaliser la mission (Chimie Client)
+      if (missionTemplate.type === QUEST_TYPE.CLIENT_CHEMISTRY) {
+          const availableClients = clients.filter(c => (chemistry[c] || 0) < 10);
+          if (availableClients.length === 0) return null; 
+          missionTemplate.client = availableClients[Math.floor(Math.random() * availableClients.length)];
+          missionTemplate.description = `Improve chemistry with ${missionTemplate.client} by 2 points.`;
+      }
+
+      // 4. Définir les temps et valeurs initiales
+      missionTemplate.startTime = simDate.getTime();
+      missionTemplate.expiresAt = missionTemplate.startTime + missionTemplate.durationSec * 1000;
+      
+      // Ceci plantait avant car la fonction avait disparu. Maintenant ça marche :
+      missionTemplate.initialValue = missionTemplate.progressFn(missionTemplate.client);
+      
+      missionTemplate.progress = 0;
+      missionTemplate.progressPercent = 0; 
+      
+      // Calcul de la cible pour les quêtes cumulatives (Commissions)
+      if (missionTemplate.type === QUEST_TYPE.COMMISSION_TARGET) {
+          missionTemplate.requiredValue = missionTemplate.initialValue + missionTemplate.target;
+      }
+      
+      return missionTemplate;
+  }
+
+    function spawnMissions(isInitialCall = false) { // <-- Ajout du paramètre
+      const now = simDate.getTime();
+      
+      // 1. Check CRUCIAL slot (5% chance, non forcé au début)
+      if (!activeMissions[MISSION_SLOTS.CRUCIAL] || activeMissions[MISSION_SLOTS.CRUCIAL].expiresAt < now) {
+          if (activeMissions[MISSION_SLOTS.CRUCIAL]) activeMissions[MISSION_SLOTS.CRUCIAL] = null;
+          // On ne force PAS le crucial, on garde la rareté
+          if (Math.random() < 0.05) { 
+              const newCrucial = generateMission('CRUCIAL');
+              if (newCrucial) {
+                  activeMissions[MISSION_SLOTS.CRUCIAL] = newCrucial;
+                  toast('🚨 SUPERIOR MANDATE: New Crucial Mission received!', 'error');
+              }
+          }
+      }
+      
+      // 2. Check STANDARD slots
+      [MISSION_SLOTS.STANDARD_A, MISSION_SLOTS.STANDARD_B].forEach(slot => {
+          if (!activeMissions[slot] || activeMissions[slot].expiresAt < now) {
+              if (activeMissions[slot]) {
+                  toast('Standard Mission expired. Opportunity lost.', 'error');
+                  activeMissions[slot] = null;
+              }
+              
+              // Logique de spawn : 60% chance APRÈS l'initialisation, OU FORCÉ pour le Slot A au début.
+              const shouldSpawn = isInitialCall ? (slot === MISSION_SLOTS.STANDARD_A) : (Math.random() < 0.60);
+
+              if (shouldSpawn) {
+                  const newStandard = generateMission('STANDARD');
+                  if (newStandard) {
+                      activeMissions[slot] = newStandard;
+                  }
+              }
+          }
+      });
+      
+      renderMissionControl();
+  }
+
+  function checkMissions() {
+      let uiUpdateNeeded = false;
+      const now = simDate.getTime();
+
+      for (const slot in activeMissions) {
+          let mission = activeMissions[slot];
+
+          if (!mission) continue;
+          
+          // Check for expiry first
+          if (mission.expiresAt < now) {
+              // Expiry is handled by spawnMissions, but we break here for safety
+              continue;
+          }
+
+          let currentValue = mission.progressFn(mission.client);
+          let progressPercent = 0;
+          let isComplete = false;
+
+          if (mission.type === QUEST_TYPE.COMMISSION_TARGET) {
+              // Commission target is cumulative from start time
+              const progress = Math.max(0, currentValue - mission.initialValue);
+              progressPercent = Math.min(100, (progress / mission.target) * 100);
+              if (currentValue >= mission.requiredValue) isComplete = true;
+
+          } else if (mission.type === QUEST_TYPE.BALANCE_TARGET) {
+              // Balance/P&L is absolute target relative to base_pf
+              const requiredProgress = currentValue;
+              progressPercent = Math.min(100, (requiredProgress / mission.target) * 100);
+              if (requiredProgress >= mission.target) isComplete = true;
+
+          } else if (mission.type === QUEST_TYPE.CLIENT_CHEMISTRY) {
+              // Chemistry is absolute target relative to base chemistry (0)
+              const requiredProgress = currentValue; // e.g., current chem is 2, target is 2
+              progressPercent = Math.min(100, (requiredProgress / mission.target) * 100);
+              if (requiredProgress >= mission.target) isComplete = true;
+              
+          } else if (mission.type === QUEST_TYPE.TRADE_COUNT) {
+              // Simple trade count (absolute)
+              const progress = total_trade_counter;
+              progressPercent = Math.min(100, (progress / mission.target) * 100);
+              if (progress >= mission.target) isComplete = true;
+          }
+          
+          // Update mission state for UI rendering
+          mission.progressPercent = progressPercent;
+          
+          if (isComplete) {
+              completeMission(slot, mission);
+          } else if (progressPercent !== mission.lastProgressPercent) {
+              uiUpdateNeeded = true;
+              mission.lastProgressPercent = progressPercent; // Throttle UI update
+          }
+      }
+      
+      if (uiUpdateNeeded) renderMissionControl();
+  }
+
+  function completeMission(slot, mission) {
+      // 1. Apply Rewards
+      addXP(mission.reward.xp);
+      portfolio += mission.reward.cash;
+      
+      // 2. Notification
+      const typeLabel = slot === MISSION_SLOTS.CRUCIAL ? 'CRUCIAL' : 'STANDARD';
+      toast(`✅ ${typeLabel} Mission Complete: ${mission.title}! (+${mission.reward.xp} XP)`, 'success');
+      
+      // 3. Cleanup
+      activeMissions[slot] = null;
+      renderMissionControl();
+      updateInfo(); // Update top info bars
+  }
+
+  function timeLeft(ts) { 
+      const d = Math.max(0, ts - simDate.getTime());
+      if (d <= 0) return '0s';
+      const s = Math.floor(d / 1000); 
+      if (s < 60) return s + 's'; 
+      return Math.floor(s / 60) + 'm ' + (s % 60) + 's'; 
+  }
+
+  function renderMissionControl() {
+      for (const slotId in activeMissions) {
+          const slotEl = document.getElementById(slotId);
+          const mission = activeMissions[slotId];
+          
+          if (!slotEl) continue;
+
+          if (mission) {
+              const timeRemaining = timeLeft(mission.expiresAt);
+              const titleColor = slotId === MISSION_SLOTS.CRUCIAL ? '#FFD700' : '#eee';
+
+              slotEl.innerHTML = `
+                  <div class="mission-title" style="color: ${titleColor};">
+                      ${mission.title}
+                  </div>
+                  <div style="font-size:11px; color:#ccc; margin:2px 0;">${mission.description}</div>
+                  <div class="mission-progress-bar">
+                      <div class="mission-progress-fill" style="width: ${mission.progressPercent || 0}%;"></div>
+                  </div>
+                  <div class="mission-details">
+                      <span class="mission-reward">+${mission.reward.xp} XP / €${mission.reward.cash}</span>
+                      <span class="mission-timer">⏱ ${timeRemaining}</span>
+                  </div>
+              `;
+          } else {
+              // Render empty state
+              slotEl.innerHTML = `
+                  <div class="empty-slot-text">
+                      --- ${slotId === MISSION_SLOTS.CRUCIAL ? 'CRUCIAL MANDATE (Superior)' : 'Standard Mission Slot'} ---
+                  </div>
+              `;
+          }
+      }
+  }
+function addXP(n){
+  xp += n;
+  renderXP();
+  checkLevel();
+}
+function renderXP() {
+  document.getElementById('xp').innerText = xp;
+  const xpForCurrentLevel = getTotalXpForLevel(level);
+  const xpForNextLevel = getTotalXpForLevel(level + 1);
+
+  const xpProgressInLevel = xp - xpForCurrentLevel;
+  const xpNeededForLevelUp = xpForNextLevel - xpForCurrentLevel;
+
+  const pct = xpNeededForLevelUp > 0 ? Math.round((xpProgressInLevel / xpNeededForLevelUp) * 100) : 0;
+  document.getElementById('xp-fill').style.width = Math.max(0, Math.min(100, pct)) + '%';
+}
+function getTotalXpForLevel(level) {
+  if (level <= 1) return 0;
+  return Math.floor(baseXp * Math.pow(level - 1, xpExponent));
+}
+function checkLevel() {
+  let newLevel = level;
+  // Use a while loop to handle gaining multiple levels at once
+  while (xp >= getTotalXpForLevel(newLevel + 1)) {
+    newLevel++;
+  }
+
+  if (newLevel !== level) {
+    level = newLevel;
+    document.getElementById('level').innerText = level;
+    toast(`Level up! Reached Level ${level}`, 'success');
+    playLevelUp();
+    // Re-render the XP bar to reflect the new level's progress
+    renderXP();
+  }
+}
+
+/* render gamification UI */
+/* Remplacé par ceci: */
+function renderGamificationPanel(){
+  // chemistry
+  let chemHtml = '';
+  clients.forEach(c => chemHtml += `${c}: ${chemistry[c] || 0}<br>`);
+  document.getElementById('chemistry').innerHTML = chemHtml;
+  // achievements
+  document.getElementById('achievements').innerText = achievements.length ? achievements.join('\n') : 'None';
+  
+  // NOTE: Missions are handled by renderMissionControl()
+}
+
+/* achievements */
+function checkAchievements(){
+  if (acceptedTradesCounter >= 1 && !achievements.includes('First Trade')) {
+    achievements.push('First Trade'); toast('Achievement: First Trade', 'success'); playAchievement();
+  }
+  if (acceptedTradesCounter >= 50 && !achievements.includes('50 Trades')) {
+    achievements.push('50 Trades'); toast('Achievement: 50 Trades', 'success'); playAchievement();
+  }
+  if (commission >= 5000 && !achievements.includes('€5k Commission')) {
+    achievements.push('€5k Commission'); toast('Achievement: €5k Commission', 'success'); playAchievement();
+  }
+  // chemistry masters
+  clients.forEach(c => {
+    if ((chemistry[c]||0) >= 20 && !achievements.includes(`${c} Master`)) {
+      achievements.push(`${c} Master`); toast(`Achievement: ${c} Master`, 'success'); playAchievement();
+    }
+  });
+  renderGamificationPanel();
+}
+
+/* objectives: spawn several types (including streak and multi-client) */
+
+
+
+
+/* when a trade is accepted, record for objectives (streak, multi-client) */
+
+
+/* helper to call when a trade is accepted */
+
+
+/* render gamification UI */
+
+
+/* xp display and level shown by checkLevel/renderXP earlier */
+
+/* ===========================
+   Toasts
+   =========================== */
+const toastContainer = document.getElementById('toast-container');
+function toast(msg, type='info', ms=3500){
+  const el = document.createElement('div'); el.className='toast'; el.innerText = msg;
+  el.style.borderLeftColor = type === 'error' ? '#ff6666' : (type === 'success' ? '#66ff99' : '#ffa500');
+  toastContainer.appendChild(el);
+  setTimeout(()=>{ el.style.transition='transform 300ms, opacity 300ms'; el.style.transform='translateX(18px)'; el.style.opacity='0'; setTimeout(()=>el.remove(),300); }, ms);
+}
+
+/* ===========================
+   Helpers: trade sound & level-up wrapper
+   =========================== */
+function playTradeSound(){ if (!mute) playBeep(540,0.06,'square',0.08); }
+
+/* ===========================
+   Initialization & housekeeping
+   =========================== */
+turretLines.forEach(l => { l.led.style.background = 'green'; });
+renderGamificationPanel();
+updateInfo();
+updateQuotePanel();
+renderXP();
+document.getElementById('muteBtn').innerText = 'Mute';
+
+initializeBackgroundAudio();
+renderPositionsPanel();
+spawnMissions(true);
+/* ===========================
+   Initialization & housekeeping
+   =========================== */
+turretLines.forEach(l => { l.led.style.background = 'green'; });
+renderGamificationPanel();
+updateInfo();
+updateQuotePanel();
+renderXP();
+document.getElementById('muteBtn').innerText = 'Mute';
+
+initializeBackgroundAudio();
+renderPositionsPanel();
+
+// --- DÉMARRAGE DU MISSION CONTROL (1 seule fois) ---
+spawnMissions(true); // <--- DOIT ÊTRE ICI ET AVEC 'true'
+
+// --- Start the News Ticker ---
+setInterval(spawnNewsItem, 6200); 
+for(let i=0; i<3; i++) { spawnNewsItem(); }
+animateTicker();
+
+// --- BOUCLES PÉRIODIQUES ---
+// Spawn missions périodiquement (pour les remplacer si elles expirent)
+setInterval(spawnMissions, 30 * SIM_MINUTE_MS); 
+// Mise à jour du rendu des missions (pour les timers)
+setInterval(renderMissionControl, 1000); 
+
+// Mise à jour de l'UI générale
+setInterval(renderGamificationPanel, 1000); 
+
+</script>
+</body>
+</html>
+
+

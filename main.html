@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DOM Trading Terminal</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="module" src="./app.js"></script>
+<style>
+  /* ---------- Global & Theme ---------- */
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', sans-serif;
+    background: #101820;
+    color: #f0f0f0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  header {
+    background: #1f1f1f;
+    color: #f9a825;
+    text-align: center;
+    padding: 1rem 0;
+    font-size: 1.5rem;
+    font-weight: bold;
+    border-bottom: 2px solid #f9a825;
+  }
+
+  main {
+    display: grid;
+    grid-template-columns: 3fr 1fr;
+    grid-gap: 1rem;
+    padding: 1rem;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  section {
+    background: #1c1c1c;
+    padding: 1rem;
+    border-radius: 10px;
+    box-shadow: 0 0 15px rgba(0,0,0,0.7);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  h2 {
+    margin: 0 0 0.5rem 0;
+    color: #f9a825;
+    font-size: 1.2rem;
+  }
+
+  canvas {
+    width: 100% !important;
+    flex: 1;
+  }
+
+  #orderBook {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    max-height: 300px;
+    overflow-y: auto;
+  }
+
+  .ladderRow {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-bottom: 2px;
+    font-size: 0.85rem;
+  }
+
+  .orderBtn {
+    border: none;
+    padding: 0.35rem 0.5rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+    color: #f0f0f0;
+    transition: transform 0.1s;
+  }
+
+  .orderBtn:hover {
+    transform: scale(1.05);
+  }
+
+  #portfolio p, #portfolio h3 {
+    margin: 0.3rem 0;
+  }
+
+  #tradeHistory {
+    flex: 1;
+    overflow-y: auto;
+    margin-top: 0.5rem;
+    padding-left: 1rem;
+  }
+
+  .positive { color: #4caf50; font-weight:bold; }
+  .negative { color: #f44336; font-weight:bold; }
+
+  /* Responsive */
+  @media(max-width:900px){
+    main { grid-template-columns: 1fr; grid-template-rows: auto auto; }
+    #orderBook { max-height: 200px; }
+    canvas { height: 250px !important; }
+  }
+
+</style>
+</head>
+<body>
+
+<header>DOM Trading Terminal</header>
+
+<main>
+  <section id="market">
+    <h2>Market</h2>
+    <canvas id="priceChart"></canvas>
+    <div id="orderBook"></div>
+  </section>
+
+  <section id="portfolio">
+    <h2>Portfolio</h2>
+    <p>Cash: <span id="cashDisplay">10000</span></p>
+    <p>Stocks: <span id="stocksDisplay">0</span></p>
+    <p>Portfolio Value: <span id="portfolioValue">10000</span></p>
+    <p>P&L: <span id="unrealPnL">0</span></p>
+    <h3>Trade History</h3>
+    <ul id="tradeHistory"></ul>
+  </section>
+</main>
+
+</body>
+</html>

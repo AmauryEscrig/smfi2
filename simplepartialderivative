@@ -1,0 +1,12 @@
+\documentclass{article}
+\usepackage{amsmath}
+\begin{document}
+
+Let \(f(x,y)=x^2y+\sin(xy)\). Then the partial derivatives are
+\[
+\frac{\partial f}{\partial x}(x,y)=2xy+y\cos(xy),
+\qquad
+\frac{\partial f}{\partial y}(x,y)=x^2+x\cos(xy).
+\]
+
+\end{document}
