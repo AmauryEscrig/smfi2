@@ -285,7 +285,7 @@
   <div class="panel"><h3>Portfolio:</h3><p id="portfolio">€1,000,000</p></div>
   <div class="panel"><h3>Commission:</h3><p id="commission">€0</p></div>
   <div class="panel"><h3>Owned Stocks:</h3><p id="stocks">100</p></div>
-  <div class="panel"><h3>AVG P:</h3><p id="avg_p">0</p></div>
+  <div class="panel"><h3>Risk Exposure</h3><p id="avg_p">0</p></div>
   <div class="panel"><h3>Unreal. P&L:</h3><p id="unrealised">0</p></div>
   <div class="panel"><h3>P&L (Net):</h3><p id="pnl">€0</p></div>
   <div class="panel"><h3>P&L Δ (%):</h3><p id="ratio">0</p></div>
@@ -464,7 +464,7 @@ const MAX_SPREAD = 1; // A cap to prevent absurdly wide spreads
 
 // --- New Risk Variables ---
 const MAX_INVESTED_PERCENTAGE = 4; // Risk policy limit (5%)
-let totalNetWorth = portfolio; // Will be updated on every tick
+let totalNetWorth = 1000000; // Will be updated on every tick
 
 // New Global Risk Policy Variable for Proprietary Positions
 const MAX_PROP_ALLOCATION_PERCENTAGE = MAX_INVESTED_PERCENTAGE; // Max 10% of TNW allocated to open positions
@@ -965,7 +965,7 @@ function updateInfo(){
       }
 
       // --- RISK CHECK START ---
-      const currentTNW = calculateTotalNetWorth();
+      const currentTNW = totalNetWorth;
       // Selling means subtracting qty, which increases ABS risk if we transition to a short position
       const potentialNewInventoryStocks = inventoryStocks - qty; 
       const potentialAPV = Math.abs(potentialNewInventoryStocks) * market.mid;
@@ -1130,6 +1130,22 @@ function updateInfo(){
     // For shorting, the "cost" is a margin/collateral held, not a direct purchase.
     const cost = qty * entryPrice; 
 
+    // --- NEW RISK CHECK START ---
+    
+    // 1. Calculate inputs needed for the check
+    const currentPropCost = calculateTotalPropCost();
+    const potentialNewPropCost = currentPropCost + cost; // Total cost if trade executes
+    const currentTNW = totalNetWorth; 
+
+    const potentialAllocation = (potentialNewPropCost / currentTNW) * 100;
+
+    // 2. Enforcement: Check against the limit (MAX_PROP_ALLOCATION_PERCENTAGE = 10)
+    if (potentialAllocation > MAX_PROP_ALLOCATION_PERCENTAGE) {
+        toast(`Prop risk exceeded! New position would push total capital allocation to ${potentialAllocation.toFixed(2)}%, exceeding the ${MAX_PROP_ALLOCATION_PERCENTAGE}% limit.`, 'error');
+        return; // ABORT TRADE
+    }
+    // --- NEW RISK CHECK END ---
+
     if (portfolio < cost) {
       toast('Not enough cash for margin requirement', 'error');
       return;
@@ -1288,6 +1304,7 @@ function animateTicker() {
     // --- Calculate total net worth ---
     const inventoryValue = inventoryStocks * market.mid;
     const totalNetWorth = portfolio + inventoryValue + propPositionsValue;
+    
 
     // --- Update Top Panels ---
     document.getElementById('portfolio').innerText = portfolio.toFixed(2);
