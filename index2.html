@@ -945,6 +945,7 @@ function updateInfo(){
 
       portfolio -= cost;
       netVolumeSinceLastTick += qty;
+      total_trade_counter +=1;
       
       // Update inventory cost basis
       const oldTotalCost = inventoryStocks * inventoryAvgPrice;
@@ -1029,6 +1030,7 @@ function updateInfo(){
             netVolumeSinceLastTick -= q.qty;
             toast(`Quoted ${q.qty} to client from inventory.`, 'success');
             tradeSuccess = true;
+            total_trade_counter +=1;
           } else {
             toast('Not enough shares in inventory to quote client!', 'error');
           }
@@ -1053,6 +1055,7 @@ function updateInfo(){
             netVolumeSinceLastTick += q.qty;
             toast(`Quoted ${q.qty} from client to inventory.`, 'success');
             tradeSuccess = true;
+            total_trade_counter +=1;
           } else {
             toast('Not enough cash to quote client!', 'error');
           }
@@ -1162,6 +1165,7 @@ function updateInfo(){
     };
     
     toast(`${type} position opened: ${qty} @ ${entryPrice.toFixed(2)}`, 'success');
+    total_trade_counter +=1;
     playTradeSound();
     updateInfo(); // Update top panels
     renderPositionsPanel(); // Update the positions panel
@@ -1260,6 +1264,7 @@ function animateTicker() {
     playTradeSound();
     
     openPositions[slotIndex] = null; // Free up the slot
+    total_trade_counter +=1;
     updateInfo();
     renderPositionsPanel();
     checkMissions();
@@ -1354,6 +1359,7 @@ function animateTicker() {
       
       openPositions[emptySlotIndex] = { type, qty: remainingQty, entryPrice: price };
       toast(`Client order filled in new slot.`, 'success');
+      total_trade_counter +=1;
       return true; // Indicate success
     }
 
@@ -1423,6 +1429,7 @@ function animateTicker() {
             netVolumeSinceLastTick += (type === 'LONG') ? remainingQty : -remainingQty;
             openPositions[newEmptySlotIndex] = { type, qty: remainingQty, entryPrice: price };
             toast('Client order surplus filled in new slot.', 'info');
+            total_trade_counter +=1;
           }
       } else {
         // This can happen if the client order was all "with-flow" (e.g. BUY into only LONGs)
@@ -1512,7 +1519,7 @@ function startBlink(lineObj){
   lineObj.blinkInterval = setInterval(() => {
     lineObj.led.style.background = on ? 'orange' : 'green';
     on = !on;
-  }, 500);
+  }, 300);
   // ring sound every time it starts
   playRing();
   // missed timeout
@@ -1639,6 +1646,7 @@ function updateQuotePanel(){
       
       // Check objectives, play sounds, etc.
       playTradeSound();
+      total_trade_counter +=1;
     }
 
     // --- This part runs regardless, to clean up the UI ---
@@ -1706,7 +1714,7 @@ function refuseCurrentQuote(){
               id: 'c_001', title: 'The Quarterly Mandate',
               description: 'Achieve a net portfolio P&L increase of $10,000.',
               type: QUEST_TYPE.BALANCE_TARGET, target: 10000,
-              durationSec: 15 * 60,
+              durationSec: 15000 * 60,
               progressFn: () => (portfolio + (inventoryStocks * market.mid) + getTotalPositionsPnl() - base_pf), 
               reward: BASE_REWARDS.CRUCIAL,
           },
@@ -1714,7 +1722,7 @@ function refuseCurrentQuote(){
               id: 'c_002', title: 'Crisis Management',
               description: 'Execute 3 successful net-out trades (Prop. position closed in profit).',
               type: QUEST_TYPE.TRADE_COUNT, target: 3,
-              durationSec: 10 * 60,
+              durationSec: 10000 * 60,
               progressFn: () => total_trade_counter,
               reward: BASE_REWARDS.CRUCIAL,
           }
@@ -1724,7 +1732,7 @@ function refuseCurrentQuote(){
               id: 's_001', title: 'First Steps',
               description: 'Execute your first trade (any client quote or prop trade).',
               type: QUEST_TYPE.TRADE_COUNT, target: 1,
-              durationSec: 5 * 60, 
+              durationSec: 5000 * 60, 
               progressFn: () => total_trade_counter,
               reward: BASE_REWARDS.STANDARD,
           },
@@ -1732,7 +1740,7 @@ function refuseCurrentQuote(){
               id: 's_002', title: 'Inventory Accumulation',
               description: 'Acquire 500 stocks in your inventory.',
               type: QUEST_TYPE.TRADE_COUNT, target: 500, // On utilise TRADE_COUNT pour traquer les stocks
-              durationSec: 8 * 60,
+              durationSec: 8000 * 60,
               progressFn: () => inventoryStocks, // <-- NOUVEAU: Suit l'inventaire
               reward: BASE_REWARDS.STANDARD,
           },
@@ -1740,7 +1748,7 @@ function refuseCurrentQuote(){
               id: 's_003', title: 'Fee Harvester',
               description: 'Accumulate an additional $100 in commissions.',
               type: QUEST_TYPE.COMMISSION_TARGET, target: 100,
-              durationSec: 12 * 60,
+              durationSec: 12000 * 60,
               progressFn: () => commission,
               reward: BASE_REWARDS.STANDARD,
           }
@@ -1921,7 +1929,7 @@ function refuseCurrentQuote(){
       if (d <= 0) return '0s';
       const s = Math.floor(d / 1000); 
       if (s < 60) return s + 's'; 
-      return Math.floor(s / 60) + 'm ' + (s % 60) + 's'; 
+      return Math.floor(s / 60) + 's'; 
   }
 
   function renderMissionControl() {
