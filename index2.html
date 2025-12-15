@@ -731,7 +731,7 @@ const priceChart = new Chart(ctx, {
           if (!chartArea) { return null; } // Return nothing if chart not ready
           const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
           gradient.addColorStop(0, 'rgba(39, 185, 245, 0.6)'); // Dark orange at the top
-          gradient.addColorStop(1, 'rgba(0, 37, 196, 0.8)');   // Fades to transparent
+          gradient.addColorStop(1, 'rgba(0, 37, 196, 0)');   // Fades to transparent
           return gradient;
         },
       },
@@ -830,7 +830,7 @@ function tickMarket() {
   priceChart.data.datasets[2].data.push(market.mid);
 
   // Trim old data to keep the chart scrolling
-  if (priceChart.data.labels.length > 50) {
+  if (priceChart.data.labels.length > 20) {
     priceChart.data.labels.shift();
     priceChart.data.datasets.forEach(dataset => dataset.data.shift());
   }
@@ -1233,7 +1233,7 @@ function spawnNewsItem() {
 // --- Smooth Animation Loop using requestAnimationFrame ---
 let tickerPosition = 0;
 function animateTicker() {
-    tickerPosition -= 1; // Adjust this value to change scroll speed
+    tickerPosition -= 2; // Adjust this value to change scroll speed
     
     // If the first item is completely off-screen, remove it and reset position
     if (tickerTape.firstChild && tickerPosition < -tickerTape.firstChild.offsetWidth) {
