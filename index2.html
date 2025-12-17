@@ -293,7 +293,8 @@
   <div id="top-controls" style="flex:0 0 auto; margin-left:10px;">
     <div class="clock" id="clock">08:00</div>
     <button id="muteBtn" class="btn" style="flex:0 0 auto; width:60px; margin-left:6px;">Mute</button>
-  </div>
+    <button onclick="exportMarketData()" class="btn" style="flex:0 0 auto; margin-left:6px; background-color: #2b5c2b;">Export CSV</button>
+</div>
 </div>
 
 <!-- Chart -->
@@ -423,15 +424,15 @@ simDate.setHours(CLOCK_START_HOUR,0,0,0);
 
 /* New variables for the trend-based market model */
 let marketTrend = 0;             // Current trend direction. Positive = up, Negative = down.
-const trendPersistence = 0.92;   // 98% chance the trend continues each tick.
-const trendVolatility = 0.1;    // How sharply the trend can change direction.
-const noiseFactor = 0.7;         // The amount of random noise in each tick.
+const trendPersistence = 0.8;   // 98% chance the trend continues each tick.
+const trendVolatility = 0.05;    // How sharply the trend can change direction.
+const noiseFactor = 0.008;         // The amount of random noise in each tick.
 
 // --- NEW: Volume Impact Variables ---
 let netVolumeSinceLastTick = 0;  // Tracks buy/sell volume between market ticks
-const volumeImpactFactor = 0.001; // TUNING: How much 1 share of net volume moves the price.
-                                 // Smaller number = deeper market, less impact.
-                                 // Larger number = thinner market, more impact.
+const volumeImpactFactor = 0.005; // TUNING: How much 1 share of net volume moves the price.
+
+let marketHistory = []; // Stores the full history of ticks
 
 /* New variables for the exponential XP curve */
 const baseXp = 100;         // XP required for the first level up
@@ -445,6 +446,7 @@ let openPositions = [null, null, null]; // An array representing our 3 fixed slo
 const MAX_POSITIONS = 3;
 let inventoryStocks = 0;                 // For your "back office" market-making inventory
 let inventoryAvgPrice = 0;  
+let playerNetVolume = 0;
 
 let commission = 0;
 let commissionRateBase = 0.01;     // base commission (earn on SELL to us)
@@ -457,10 +459,15 @@ let market = {
 };
 
 let currentSpread = 0.15; // This will now change every tick
-const BASE_SPREAD = 0.02; // The minimum, "calm market" spread
+const BASE_SPREAD = 0.005; // The minimum, "calm market" spread
 const VOLATILITY_SPREAD_FACTOR = 0.3; // TUNING: How much volatility widens the spread.
                                       // Increase for more dramatic spread changes.
-const MAX_SPREAD = 1; // A cap to prevent absurdly wide spreads
+const MAX_SPREAD = 0.08; // A cap to prevent absurdly wide spreads
+
+// --- NOUVEAUX PARAMÈTRES POUR LE VOLUME SIMULÉ (Gaussien) ---
+const SIM_VOLUME_SCALE = 1000;      // L'échelle de notre volume simulé (Moyenne dans le code Python)
+const SIM_VOLUME_STDDEV = SIM_VOLUME_SCALE / 10; // L'écart-type (sigma) : 10% de l'échelle (100)
+// L'impact du volume est déjà défini par volumeImpactFactor
 
 // --- New Risk Variables ---
 const MAX_INVESTED_PERCENTAGE = 4; // Risk policy limit (5%)
@@ -643,6 +650,8 @@ function calculateTotalPropCost() {
     return totalCost; // This should correctly be 0 when all slots are null
 }
 
+
+
 /* ===========================
    Market Events & News
    =========================== */
@@ -692,11 +701,13 @@ const newsDB = [
   {
     type: 'LIMIT_MOVE',
     headline: "!!! CATASTROPHE: Critical flaw discovered in all Amo Corp products !!!",
-    impact: { variable: 'marketTrend', value: -5, durationTicks: 30 } // Market crash
+    impact: { variable: 'marketTrend', value: -3, durationTicks: 30 } // Market crash
   }
 
   
 ];
+
+
 
 /* ===========================
    Chart (line, blue)
@@ -783,28 +794,53 @@ const priceChart = new Chart(ctx, {
 // Replace your entire tickMarket function with this new version
 
 function tickMarket() {
+
+  // --- NOUVEAUX PARAMÈTRES INTERNES (Du modèle Python) ---
+  const TREND_DAMPING_RATE = 0.95; // 0.97 ou 0.95 pour un amortissement fort
+  const VOLATILITY_SPREAD_FACTOR = 5.0; 
+  const C_REV = 0.01;               
+  const C_CAP = 0.25; 
+
   // --- 1. Calculate Price Change Components ---
-  const volumePressure = netVolumeSinceLastTick * volumeImpactFactor;
+
+  // FIX CRITIQUE: Amortissement de la tendance (Mean Reversion)
+  marketTrend *= TREND_DAMPING_RATE; // <--- ACTIF
+
+  // Tendance Stochastique
   if (Math.random() > trendPersistence) {
     marketTrend += (Math.random() - 0.5) * trendVolatility;
-    marketTrend = Math.max(-0.6, Math.min(0.6, marketTrend));
+    marketTrend = Math.max(-0.2, Math.min(0.2, marketTrend));
   }
   const trendComponent = marketTrend;
   const noiseComponent = (Math.random() - 0.5) * noiseFactor;
 
+  // A. Pression due au Volume du Joueur
+  // netVolumeSinceLastTick est mis à jour par les fonctions trade()
+  const playerVolumePressure = netVolumeSinceLastTick * volumeImpactFactor;
+
+  // B. Pression due au Volume Simulé (NOUVEAU - Gaussien)
+  // Génère un volume net centré sur 0 avec l'écart-type défini
+  const simulatedVolume = randn_bm(0, SIM_VOLUME_STDDEV); 
+  const simulatedVolumePressure = simulatedVolume * volumeImpactFactor;
+  
   // --- 2. Add the "Anti-Pin" Mean Reversion Force ---
-  // This is the key fix to prevent the price from getting stuck at $1.
-  // It provides a gentle upward "bounce" when the price is very low.
-  // This version adds a cap to the bounce force. It can be strong, but not infinite.
-  const reversionComponent = (market.mid > 0.1) ? Math.min(0.25, 0.08 / market.mid) : 0.08; 
+  // Cette force empêche le prix de tomber à zéro, forte aux prix bas.
+  const reversionComponent = (market.mid > 0.1) 
+    ? Math.min(C_CAP, C_REV / market.mid) 
+    : C_CAP; 
 
   // --- 3. Combine ALL forces for the final price change ---
-  const totalPriceChange = trendComponent + noiseComponent + volumePressure + reversionComponent;
+  const totalPriceChange = 
+      trendComponent + 
+      noiseComponent + 
+      playerVolumePressure +
+      simulatedVolumePressure + // <--- NOUVEAU
+      reversionComponent;
 
   // --- 4. Update the Mid-Price ---
   market.mid += totalPriceChange;
   
-  // Final safety check: If anything went wrong, reset to 1. This prevents NaN.
+  // Final safety check: If anything went wrong, reset to 1. 
   if (isNaN(market.mid) || market.mid <= 0) {
     market.mid = 1;
   }
@@ -818,6 +854,7 @@ function tickMarket() {
   market.bid = market.mid - (currentSpread / 2);
   market.ask = market.mid + (currentSpread / 2);
 
+  // Remise à zéro uniquement du volume du joueur
   netVolumeSinceLastTick = 0;
 
   // --- 7. Update All UI and Chart Elements ---
@@ -830,7 +867,7 @@ function tickMarket() {
   priceChart.data.datasets[2].data.push(market.mid);
 
   // Trim old data to keep the chart scrolling
-  if (priceChart.data.labels.length > 20) {
+  if (priceChart.data.labels.length > 25) {
     priceChart.data.labels.shift();
     priceChart.data.datasets.forEach(dataset => dataset.data.shift());
   }
@@ -838,7 +875,16 @@ function tickMarket() {
   
   priceChart.update();
 
-
+  marketHistory.push({
+      timestamp: document.getElementById('clock').innerText, 
+      bid: market.bid.toFixed(2),
+      ask: market.ask.toFixed(2),
+      mid: market.mid.toFixed(2),
+      spread: currentSpread.toFixed(4),
+      trend: marketTrend.toFixed(4),
+      // IMPORTANT : Loggue le volume total qui a influencé le prix.
+      volume: simulatedVolume.toFixed(0) // Le netVolumeSinceLastTick est déjà à zéro, on loggue juste le volume simulé pour le CSV.
+  });
 
   updateTotal();
   updateInfo();
@@ -846,7 +892,42 @@ function tickMarket() {
   checkMissions();
 }
 
-setInterval(tickMarket, 2000); //MARKET TIMER
+setInterval(tickMarket, 2500); //MARKET TIMER
+
+// =================================================================
+// 0. FONCTION UTILITAIRE POUR LA DISTRIBUTION GAUSSIENNE (Box-Muller)
+// Simule le np.random.normal(mean, stdDev) de Python.
+// =================================================================
+
+let z2 = null; // Utilisé pour stocker le second nombre aléatoire généré
+
+function randn_bm(mean = 0, stdDev = 1) {
+    let u1, u2, v1, v2, s;
+
+    // Si nous avons déjà un second nombre stocké, nous l'utilisons et réinitialisons z2
+    if (z2 !== null) {
+        let result = z2 * stdDev + mean;
+        z2 = null;
+        return result;
+    }
+
+    // Sinon, nous calculons deux nouveaux nombres (méthode Box-Muller)
+    do {
+        u1 = Math.random();
+        u2 = Math.random();
+        // Transformation en valeurs entre -1 et 1
+        v1 = u1 * 2 - 1;
+        v2 = u2 * 2 - 1;
+        s = v1 * v1 + v2 * v2;
+    } while (s === 0 || s >= 1); // Répéter tant que le point est à l'extérieur du cercle unité
+
+    // Calculer le multiplicateur
+    let multiplier = Math.sqrt(-2 * Math.log(s) / s);
+    
+    // Stocker un résultat dans z2 (pour la prochaine fois) et retourner l'autre
+    z2 = v2 * multiplier;
+    return v1 * multiplier * stdDev + mean;
+}
 
 /* ===========================
    Trading station functions
@@ -946,6 +1027,8 @@ function updateInfo(){
       portfolio -= cost;
       netVolumeSinceLastTick += qty;
       total_trade_counter +=1;
+      // NEW: Log the purchase as positive net volume
+      playerNetVolume += qty;
       
       // Update inventory cost basis
       const oldTotalCost = inventoryStocks * inventoryAvgPrice;
@@ -982,6 +1065,8 @@ function updateInfo(){
       portfolio += proceeds;
       netVolumeSinceLastTick -= qty;
       inventoryStocks -= qty;
+      // NEW: Log the purchase as positive net volume
+      playerNetVolume -= qty;
       if (inventoryStocks === 0) {
         inventoryAvgPrice = 0; // Reset avg price if we sell everything
       }
@@ -1028,6 +1113,7 @@ function updateInfo(){
             portfolio += q.qty * q.price;
             inventoryStocks -= q.qty;
             netVolumeSinceLastTick -= q.qty;
+            playerNetVolume -= qty;
             toast(`Quoted ${q.qty} to client from inventory.`, 'success');
             tradeSuccess = true;
             total_trade_counter +=1;
@@ -1053,6 +1139,7 @@ function updateInfo(){
             inventoryStocks += q.qty;
             inventoryAvgPrice = (oldTotalCost + cost) / inventoryStocks;
             netVolumeSinceLastTick += q.qty;
+            playerNetVolume += qty;
             toast(`Quoted ${q.qty} from client to inventory.`, 'success');
             tradeSuccess = true;
             total_trade_counter +=1;
@@ -1253,18 +1340,39 @@ function animateTicker() {
     const isLong = pos.type === 'LONG';
     const exitPrice = isLong ? market.bid : market.ask;
     
+    // 1. Determine cost and current value
     const initialCost = pos.qty * pos.entryPrice;
     const closingValue = pos.qty * exitPrice;
     
-    // When closing, you get back the closing value + your original cost.
-    portfolio += initialCost + (closingValue - initialCost);
-    netVolumeSinceLastTick += isLong ? -pos.qty : pos.qty; // Reverse the volume
+    // 2. Calculate P&L based on direction
+    let pnl = 0;
     
-    toast(`Closed ${pos.type} position`, 'success');
+    if (isLong) {
+        // For Long: You want Exit Price to be higher than Entry Price
+        pnl = closingValue - initialCost;
+    } else {
+        // For Short: You want Entry Price to be higher than Exit Price
+        pnl = initialCost - closingValue;
+    }
+
+    // 3. Return funds to portfolio
+    // You get back your original margin (initialCost) + profit (or minus loss)
+    portfolio += (initialCost + pnl);
+    
+    // 4. Update the global P&L tracker
+    // We simply add the result of this specific trade to the total
+    pnl_var += pnl; 
+    
+    // 5. Reverse the volume impact
+    netVolumeSinceLastTick += isLong ? -pos.qty : pos.qty; 
+    
+    // Optional: I added the P&L amount to the toast message for better feedback
+    toast(`Closed ${pos.type} position. P&L: $${pnl.toFixed(2)}`, pnl >= 0 ? 'success' : 'error');
     playTradeSound();
     
     openPositions[slotIndex] = null; // Free up the slot
-    total_trade_counter +=1;
+    total_trade_counter += 1;
+    
     updateInfo();
     renderPositionsPanel();
     checkMissions();
@@ -2110,6 +2218,52 @@ setInterval(renderMissionControl, 1000);
 
 // Mise à jour de l'UI générale
 setInterval(renderGamificationPanel, 1000); 
+
+/* ===========================
+   CSV Export Logic
+   =========================== */
+function exportMarketData() {
+    if (marketHistory.length === 0) {
+        toast('No market data to export yet!', 'error');
+        return;
+    }
+
+    // 1. Define CSV Headers
+    const headers = ['Time', 'Bid', 'Ask', 'Mid', 'Spread', 'Trend Factor', 'Net Volume'];
+    
+    // 2. Convert history array to CSV string
+    const csvRows = [headers.join(',')]; // Add header row
+
+    marketHistory.forEach(row => {
+        const values = [
+            row.timestamp,
+            row.bid,
+            row.ask,
+            row.mid,
+            row.spread,
+            row.trend,
+            row.volume
+        ];
+        csvRows.push(values.join(','));
+    });
+
+    // 3. Create the file blob
+    const csvString = csvRows.join('\n');
+    const blob = new Blob([csvString], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    
+    // 4. Create a temporary link and trigger download
+    const a = document.createElement('a');
+    a.setAttribute('hidden', '');
+    a.setAttribute('href', url);
+    a.setAttribute('download', `market_data_${new Date().toISOString().slice(0,10)}.csv`);
+    document.body.appendChild(a);
+    a.click();
+    
+    // 5. Cleanup
+    document.body.removeChild(a);
+    toast('Market data exported successfully!', 'success');
+}
 
 </script>
 </body>
