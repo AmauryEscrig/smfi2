@@ -549,15 +549,24 @@
 
   <div class="panel indicator-panel">
     <h3><i class="fas fa-microchip"></i> INDICATORS</h3>
-    <div id="active-indicators-list" style="text-align: left; padding: 10px; font-size: 12px;">
-        <div class="indicator-item">
+    <div id="active-indicators-list" style="text-align: left; padding: 10px; font-size: 11px; color: #bbb;">
+        <div class="indicator-item" style="margin-bottom: 8px;">
             <input type="checkbox" id="toggle-sma" onchange="toggleIndicator('SMA')"> 
-            <label for="toggle-sma">SMA (Simple Moving Average)</label>
+            <label for="toggle-sma" style="color: #ffcd56;">SMA (20 Period)</label>
         </div>
+        <div class="indicator-item" style="margin-bottom: 8px;">
+            <input type="checkbox" id="toggle-ema" onchange="toggleIndicator('EMA')"> 
+            <label for="toggle-ema" style="color: #4bc0c0;">EMA (10 Period)</label>
+        </div>
+        <div class="indicator-item" style="margin-bottom: 8px;">
+            <input type="checkbox" id="toggle-bollinger_up" onchange="toggleIndicator('BOLLINGER_UP')"> 
+            <label for="toggle-bollinger_up" style="color: #ff9f40;">Bollinger Upper</label>
+        </div>
+        
         <hr style="border: 0; border-top: 1px solid #333; margin: 10px 0;">
         <div id="custom-indicators-list"></div>
     </div>
-    <button class="btn" onclick="openCodeLab()" style="width: 90%; background: #ffa500; color: #000; font-weight: bold;">+ CREATE CUSTOM</button>
+    <button class="btn" onclick="openCodeLab()" style="width: 90%; background: #ffa500; color: #000; font-weight: bold;">+ CODE CUSTOM</button>
   </div>
 
 
@@ -684,6 +693,32 @@ let total_trade_counter = 0;
 let indicators = []; // Stores active indicator objects
 let nextDatasetId = 1; // Price is 0, so we start at 1
 
+
+const IndicatorLibrary = {
+    SMA: (data) => {
+        const period = 20;
+        if (data.length < period) return null;
+        const slice = data.slice(-period);
+        return slice.reduce((acc, val) => acc + parseFloat(val.mid), 0) / period;
+    },
+    EMA: (data) => {
+        const period = 10;
+        if (data.length < 2) return null;
+        const k = 2 / (period + 1);
+        const currentPrice = parseFloat(data[data.length - 1].mid);
+        const prevPrice = parseFloat(data[data.length - 2].mid);
+        return (currentPrice - prevPrice) * k + prevPrice;
+    },
+    BOLLINGER_UP: (data) => {
+        const period = 20;
+        if (data.length < period) return null;
+        const slice = data.slice(-period).map(d => parseFloat(d.mid));
+        const mean = slice.reduce((a, b) => a + b) / period;
+        const stdDev = Math.sqrt(slice.map(x => Math.pow(x - mean, 2)).reduce((a, b) => a + b) / period);
+        return mean + (stdDev * 2);
+    }
+};
+
 // Helper to generate a random color for indicator lines
 const getRandomColor = () => `hsl(${Math.random() * 360}, 70%, 60%)`;
 
@@ -708,6 +743,49 @@ function togglePriceView() {
         btn.innerText = 'Show Graph';
         updatePriceDisplay(); // Initial update
     }
+}
+
+function toggleIndicator(type) {
+    const isChecked = document.getElementById(`toggle-${type.toLowerCase()}`).checked;
+    
+    if (isChecked) {
+        // Add the indicator
+        const name = type;
+        const computeFunc = IndicatorLibrary[type];
+        const color = type === 'SMA' ? '#ffcd56' : type === 'EMA' ? '#4bc0c0' : '#ff9f40';
+
+        const newDataset = {
+            label: name,
+            data: marketHistory.map((_, i) => computeFunc(marketHistory.slice(0, i + 1))),
+            borderColor: color,
+            borderWidth: 1.5,
+            pointRadius: 0,
+            fill: false,
+            borderDash: type === 'BOLLINGER_UP' ? [5, 5] : [] // Dashed line for bands
+        };
+
+        priceChart.data.datasets.push(newDataset);
+        indicators.push({
+            name: name,
+            compute: computeFunc,
+            datasetIndex: priceChart.data.datasets.length - 1,
+            isDefault: true // Tag it so we can find it easily
+        });
+    } else {
+        // Remove the indicator
+        const index = indicators.findIndex(ind => ind.name === type);
+        if (index > -1) {
+            const dsIndex = indicators[index].datasetIndex;
+            priceChart.data.datasets.splice(dsIndex, 1);
+            indicators.splice(index, 1);
+            
+            // Re-sync dataset indices for remaining indicators
+            indicators.forEach(ind => {
+                ind.datasetIndex = priceChart.data.datasets.findIndex(ds => ds.label === ind.name);
+            });
+        }
+    }
+    priceChart.update();
 }
 
 /* --- Enhanced Live Update Logic --- */
