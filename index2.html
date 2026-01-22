@@ -263,6 +263,59 @@
     padding: 4px 0;
   }
 
+
+  /* Add to your <style> section */
+  #large-price-display {
+    transition: all 0.3s ease;
+  }
+
+  .price-up { color: #57ff96 !important; }
+  .price-down { color: #ff5757 !important; }
+
+  /* MT5 Style Price Dashboard */
+  #large-price-display {
+      display: none;
+      width: 100%;
+      height: 100%;
+      background: #1a1a1a;
+      padding: 20px;
+      box-sizing: border-box;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+  }
+
+  .mt5-container {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+  }
+
+  .price-box {
+      background: #2a2a2a;
+      padding: 15px 30px;
+      border-radius: 4px;
+      text-align: center;
+      min-width: 180px;
+      border-bottom: 4px solid transparent;
+  }
+
+  .price-box.sell { border-color: #ff4444; } /* Red for Sell */
+  .price-box.buy { border-color: #4488ff; }  /* Blue for Buy */
+
+  .label { font-size: 12px; color: #888; text-transform: uppercase; margin-bottom: 5px; }
+  .main-price { font-size: 48px; font-weight: bold; color: #fff; font-family: monospace; }
+  .spread-badge {
+      background: #333;
+      padding: 5px 10px;
+      border-radius: 15px;
+      font-size: 14px;
+      color: #ffa500;
+      font-weight: bold;
+      border: 1px solid #444;
+  }
+
+
   /* Responsive */
   @media (max-width:900px) {
     body { grid-template-columns:1fr; grid-template-rows:100px 1fr 1fr; }
@@ -294,12 +347,31 @@
     <div class="clock" id="clock">08:00</div>
     <button id="muteBtn" class="btn" style="flex:0 0 auto; width:60px; margin-left:6px;">Mute</button>
     <button onclick="exportMarketData()" class="btn" style="flex:0 0 auto; margin-left:6px; background-color: #2b5c2b;">Export CSV</button>
+    <button id="viewToggleBtn" class="btn" onclick="togglePriceView()" style="flex:0 0 auto; margin-left:6px; background-color: #4a4a4a;">Show Price Only</button>
 </div>
 </div>
 
 <!-- Chart -->
 <div id="chart-container">
   <canvas id="priceChart"></canvas>
+  <div id="large-price-display">
+    <div class="mt5-container">
+        <div class="price-box sell">
+            <div class="label">Sell (Bid)</div>
+            <div id="big-bid" class="main-price">0.00</div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 5px;">
+            <div class="label">Spread</div>
+            <div id="big-spread" class="spread-badge">0.0</div>
+        </div>
+
+        <div class="price-box buy">
+            <div class="label">Buy (Ask)</div>
+            <div id="big-ask" class="main-price">0.00</div>
+        </div>
+    </div>
+</div>
   <div id="news-ticker">
     <div id="ticker-tape">
       <!-- News items will be dynamically added here by JavaScript -->
@@ -490,6 +562,50 @@ let shares = 0;      // current number of shares (alias for `stocks` or keep in 
 let pnl_var = 0;
 let last_price = 0;
 let total_trade_counter = 0;
+
+
+
+/*
+  Adding the fucking logic shit for the fucking uhm price big shit yk
+*/
+
+
+  /* --- New Toggle and Update Logic --- */
+let isChartView = true;
+
+function togglePriceView() {
+    const chart = document.getElementById('priceChart');
+    const priceDisplay = document.getElementById('large-price-display');
+    const btn = document.getElementById('viewToggleBtn');
+
+    isChartView = !isChartView;
+
+    if (isChartView) {
+        chart.style.display = 'block';
+        priceDisplay.style.display = 'none';
+        btn.innerText = 'Show Price Only';
+    } else {
+        chart.style.display = 'none';
+        priceDisplay.style.display = 'flex';
+        btn.innerText = 'Show Graph';
+        updatePriceDisplay(); // Initial update
+    }
+}
+
+// Function to update the MT5 boxes
+function updatePriceDisplay() {
+    const bidEl = document.getElementById('big-bid');
+    const askEl = document.getElementById('big-ask');
+    const spreadEl = document.getElementById('big-spread');
+
+    // These use the 'market' object already in your script
+    bidEl.innerText = market.bid.toFixed(2);
+    askEl.innerText = market.ask.toFixed(2);
+    
+    // Calculate spread (Ask - Bid) * 100 to show 'pips' style
+    const spread = ((parseFloat(market.ask) - parseFloat(market.bid)) * 100).toFixed(1);
+    spreadEl.innerText = spread;
+}
 
 
 /* ===========================
@@ -886,13 +1002,17 @@ function tickMarket() {
       volume: simulatedVolume.toFixed(0) // Le netVolumeSinceLastTick est déjà à zéro, on loggue juste le volume simulé pour le CSV.
   });
 
+  if (!isChartView) {
+        updatePriceDisplay();
+    }
+
   updateTotal();
   updateInfo();
   renderPositionsPanel();
   checkMissions();
 }
 
-setInterval(tickMarket, 200); //MARKET TIMER
+setInterval(tickMarket, 2800); //MARKET TIMER
 
 // =================================================================
 // 0. FONCTION UTILITAIRE POUR LA DISTRIBUTION GAUSSIENNE (Box-Muller)
@@ -1320,7 +1440,7 @@ function spawnNewsItem() {
 // --- Smooth Animation Loop using requestAnimationFrame ---
 let tickerPosition = 0;
 function animateTicker() {
-    tickerPosition -= 2; // Adjust this value to change scroll speed
+    tickerPosition -= 1.05; // Adjust this value to change scroll speed
     
     // If the first item is completely off-screen, remove it and reset position
     if (tickerTape.firstChild && tickerPosition < -tickerTape.firstChild.offsetWidth) {
@@ -2206,7 +2326,7 @@ renderPositionsPanel();
 spawnMissions(true); // <--- DOIT ÊTRE ICI ET AVEC 'true'
 
 // --- Start the News Ticker ---
-setInterval(spawnNewsItem, 6200); 
+setInterval(spawnNewsItem, 6100); 
 for(let i=0; i<3; i++) { spawnNewsItem(); }
 animateTicker();
 
