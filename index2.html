@@ -315,6 +315,32 @@
       border: 1px solid #444;
   }
 
+  /* Blinking Animations */
+  @keyframes blink-green {
+      0% { color: #57ff96; transform: scale(1.05); }
+      100% { color: #ffffff; transform: scale(1); }
+  }
+
+  @keyframes blink-red {
+      0% { color: #ff5757; transform: scale(1.05); }
+      100% { color: #ffffff; transform: scale(1); }
+  }
+
+  /* Classes to trigger the animations */
+  .flash-up {
+      animation: blink-green 0.6s ease-out;
+  }
+
+  .flash-down {
+      animation: blink-red 0.6s ease-out;
+  }
+
+  /* Ensure the price numbers are relative for the scale effect */
+  .main-price {
+      transition: color 0.3s;
+      display: inline-block;
+  }
+
 
   /* Responsive */
   @media (max-width:900px) {
@@ -592,20 +618,49 @@ function togglePriceView() {
     }
 }
 
-// Function to update the MT5 boxes
+/* --- Enhanced Live Update Logic --- */
+let lastBid = 0;
+let lastAsk = 0;
+
 function updatePriceDisplay() {
     const bidEl = document.getElementById('big-bid');
     const askEl = document.getElementById('big-ask');
     const spreadEl = document.getElementById('big-spread');
 
-    // These use the 'market' object already in your script
+    if (!bidEl || !askEl) return;
+
+    // 1. Determine direction and apply blink for BID
+    if (market.bid > lastBid) {
+        triggerBlink(bidEl, 'flash-up');
+    } else if (market.bid < lastBid) {
+        triggerBlink(bidEl, 'flash-down');
+    }
+
+    // 2. Determine direction and apply blink for ASK
+    if (market.ask > lastAsk) {
+        triggerBlink(askEl, 'flash-up');
+    } else if (market.ask < lastAsk) {
+        triggerBlink(askEl, 'flash-down');
+    }
+
+    // 3. Update the text values
     bidEl.innerText = market.bid.toFixed(2);
     askEl.innerText = market.ask.toFixed(2);
     
-    // Calculate spread (Ask - Bid) * 100 to show 'pips' style
     const spread = ((parseFloat(market.ask) - parseFloat(market.bid)) * 100).toFixed(1);
     spreadEl.innerText = spread;
+
+    // 4. Store current prices for the next tick comparison
+    lastBid = market.bid;
+    lastAsk = market.ask;
 }
+
+    // Helper function to restart CSS animations
+    function triggerBlink(element, className) {
+        element.classList.remove('flash-up', 'flash-down');
+        void element.offsetWidth; // This "magic" line forces the browser to reset the animation
+        element.classList.add(className);
+    }
 
 
 /* ===========================
@@ -1002,7 +1057,7 @@ function tickMarket() {
       volume: simulatedVolume.toFixed(0) // Le netVolumeSinceLastTick est déjà à zéro, on loggue juste le volume simulé pour le CSV.
   });
 
-  if (!isChartView) {
+  if (typeof isChartView !== 'undefined' && !isChartView) {
         updatePriceDisplay();
     }
 
