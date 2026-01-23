@@ -562,7 +562,10 @@
             <input type="checkbox" id="toggle-bollinger_up" onchange="toggleIndicator('BOLLINGER_UP')"> 
             <label for="toggle-bollinger_up" style="color: #ff9f40;">Bollinger Upper</label>
         </div>
-        
+        <div class="indicator-item" style="margin-bottom: 8px;">
+            <input type="checkbox" id="toggle-bollinger_down" onchange="toggleIndicator('BOLLINGER_DOWN')"> 
+            <label for="toggle-bollinger_down" style="color: #ff9f40;">Bollinger Down</label>
+        </div>
         <hr style="border: 0; border-top: 1px solid #333; margin: 10px 0;">
         <div id="custom-indicators-list"></div>
     </div>
@@ -596,7 +599,7 @@
     <div id="editor-container">
         <textarea id="custom-script-input" spellcheck="false">// 'data' is the market history array
         // Example: return 100-period SMA
-        const period = 20;
+        const period = 100;
         if (data.length < period) return null;
         const slice = data.slice(-period);
         const sum = slice.reduce((acc, val) => acc + val.mid, 0);
@@ -716,6 +719,14 @@ const IndicatorLibrary = {
         const mean = slice.reduce((a, b) => a + b) / period;
         const stdDev = Math.sqrt(slice.map(x => Math.pow(x - mean, 2)).reduce((a, b) => a + b) / period);
         return mean + (stdDev * 2);
+    },
+    BOLLINGER_DOWN: (data) => {
+        const period = 20;
+        if (data.length < period) return null;
+        const slice = data.slice(-period).map(d => parseFloat(d.mid));
+        const mean = slice.reduce((a, b) => a + b) / period;
+        const stdDev = Math.sqrt(slice.map(x => Math.pow(x - mean, 2)).reduce((a, b) => a + b) / period);
+        return mean - (stdDev * 2);
     }
 };
 
@@ -761,7 +772,7 @@ function toggleIndicator(type) {
             borderWidth: 1.5,
             pointRadius: 0,
             fill: false,
-            borderDash: type === 'BOLLINGER_UP' ? [5, 5] : [] // Dashed line for bands
+            borderDash: (type === 'BOLLINGER_UP' || type === 'BOLLINGER_DOWN') ? [5, 5] : [] // Dashed line for bands
         };
 
         priceChart.data.datasets.push(newDataset);
