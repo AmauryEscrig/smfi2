@@ -699,18 +699,37 @@ let nextDatasetId = 1; // Price is 0, so we start at 1
 
 const IndicatorLibrary = {
     SMA: (data) => {
-        const period = 20;
-        if (data.length < period) return null;
-        const slice = data.slice(-period);
-        return slice.reduce((acc, val) => acc + parseFloat(val.mid), 0) / period;
-    },
+    const period = 20;
+    if (!data || data.length < period) return null;
+
+    // On s'assure de prendre les 20 derniers
+    const slice = data.slice(-period);
+    
+    const sum = slice.reduce((acc, val) => {
+        const price = parseFloat(val.mid);
+        // Debug: Vérifiez si un prix semble anormal
+        if (isNaN(price)) return acc; 
+        return acc + price;
+    }, 0);
+
+    return sum / period;
+  },
     EMA: (data) => {
-        const period = 10;
-        if (data.length < 2) return null;
-        const k = 2 / (period + 1);
-        const currentPrice = parseFloat(data[data.length - 1].mid);
-        const prevPrice = parseFloat(data[data.length - 2].mid);
-        return (currentPrice - prevPrice) * k + prevPrice;
+    const period = 10;
+    if (data.length < period) return null;
+
+    const k = 2 / (period + 1);
+    
+    // 1. On commence par une SMA pour la première valeur historique
+    let ema = data.slice(0, period).reduce((acc, val) => acc + parseFloat(val.mid), 0) / period;
+
+    // 2. On applique la formule de l'EMA sur le reste des données
+    for (let i = period; i < data.length; i++) {
+        const currentPrice = parseFloat(data[i].mid);
+        ema = (currentPrice - ema) * k + ema;
+    }
+
+    return ema;
     },
     BOLLINGER_UP: (data) => {
         const period = 20;
@@ -1871,10 +1890,14 @@ function animateTicker() {
         propPositionsValue += pos.qty * market.mid;
       } else { // SHORT
         propNetStocks -= pos.qty;
-        // The liability of a short position is its current market value
-        const initialValue = pos.qty * pos.entryPrice;
-        const currentValue = pos.qty * market.mid;
-        propPositionsValue += (initialValue - currentValue);
+        
+        // Liability calculation
+        const initialValue = pos.qty * pos.entryPrice; // This is the Margin you put up
+        const currentValue = pos.qty * market.mid;     // This is the cost to close NOW
+        
+        // FIX: Add the Initial Value (Margin) PLUS the P&L (Initial - Current)
+        // Simplified: 2 * Initial - Current
+        propPositionsValue += initialValue + (initialValue - currentValue);
       }
     });
 
