@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>Amo's Market Simulator</title>
+<title>The Ticking Desk</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
@@ -403,9 +403,70 @@
     #chart-container { grid-column:1/2; grid-row:2; }
     #right-container { grid-column:1/2; grid-row:3; }
   }
+
+  /* --- THE TICKING DESK MODAL --- */
+  #briefing-modal {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.95); display: flex; align-items: center; justify-content: center;
+    z-index: 20000; font-family: 'Courier New', monospace;
+  }
+  .briefing-content {
+    background: #111; border: 2px solid #ffa500; padding: 40px;
+    width: 450px; border-radius: 4px; box-shadow: 0 0 30px rgba(255, 165, 0, 0.2);
+    text-align: center;
+  }
+  .briefing-content h1 { color: #ffa500; font-size: 24px; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 2px; }
+  .briefing-body { text-align: left; color: #bbb; font-size: 14px; line-height: 1.6; margin-bottom: 30px; }
+  .briefing-body b { color: #fff; }
+  .start-btn {
+    background: #ffa500; color: #000; border: none; padding: 12px 40px;
+    font-weight: bold; cursor: pointer; text-transform: uppercase; transition: 0.2s;
+  }
+  .start-btn:hover { background: #fff; transform: scale(1.05); }
+  .day-tag { font-size: 12px; color: #4CAF50; margin-bottom: 5px; display: block; }
+
+
+
+  /* Style pour les boutons désactivés */
+  button:disabled {
+      opacity: 0.2;
+      cursor: not-allowed;
+      filter: grayscale(1);
+  }
+
+  .locked-feature {
+      position: relative;
+  }
+
+  .locked-feature::after {
+      content: "Locked";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 10px;
+      color: #ffa500;
+      background: rgba(0,0,0,0.8);
+      padding: 2px 5px;
+      pointer-events: none;
+  }
+
+
+
 </style>
 </head>
 <body>
+  <div id="briefing-modal">
+    <div class="briefing-content">
+      <span class="day-tag" id="briefing-day-tag">ESTABLISHING CONNECTION...</span>
+      <h1 id="briefing-title">THE TICKING DESK</h1>
+      <div class="briefing-body" id="briefing-text">
+        <p>> Initializing market terminal...</p>
+      </div>
+      <button class="start-btn" onclick="startNewShift()">Start Shift</button>
+    </div>
+  </div>
+
   <audio id="bg-audio"  loop>
     <source src="bg-audio.mp3" type="audio/mpeg">
   </audio> 
@@ -623,6 +684,7 @@ const CLOCK_START_HOUR = 8;        // clock starts at 08:00
 const CLOCK_END_HOUR = 20;         // ends at 20:00 (simulate trading day)
 let simDate = new Date();          // we'll set time of day on load
 simDate.setHours(CLOCK_START_HOUR,0,0,0);
+let gameRunning = false;
 
 /* New variables for the trend-based market model */
 let marketTrend = 0;             // Current trend direction. Positive = up, Negative = down.
@@ -699,38 +761,70 @@ let nextDatasetId = 1; // Price is 0, so we start at 1
 
 const IndicatorLibrary = {
     SMA: (data) => {
-    const period = 20;
-    if (!data || data.length < period) return null;
+        const period = 20;
+        
+        // Safety: If no data, return null
+        if (!data || data.length === 0) return null;
 
-    // On s'assure de prendre les 20 derniers
-    const slice = data.slice(-period);
-    
-    const sum = slice.reduce((acc, val) => {
-        const price = parseFloat(val.mid);
-        // Debug: Vérifiez si un prix semble anormal
-        if (isNaN(price)) return acc; 
-        return acc + price;
-    }, 0);
+        // Slice the last 20 items (or fewer if we don't have 20 yet)
+        const slice = data.slice(-period);
+        
+        let validCount = 0;
+        
+        const sum = slice.reduce((acc, val) => {
+            // Safety: Ensure val exists and has a 'mid' property
+            if (!val || typeof val.mid === 'undefined') return acc;
+            
+            const price = parseFloat(val.mid);
+            
+            // Skip invalid numbers (NaN)
+            if (isNaN(price)) return acc; 
+            
+            validCount++;
+            return acc + price;
+        }, 0);
 
-    return sum / period;
-  },
-    EMA: (data) => {
-    const period = 10;
-    if (data.length < period) return null;
-
-    const k = 2 / (period + 1);
-    
-    // 1. On commence par une SMA pour la première valeur historique
-    let ema = data.slice(0, period).reduce((acc, val) => acc + parseFloat(val.mid), 0) / period;
-
-    // 2. On applique la formule de l'EMA sur le reste des données
-    for (let i = period; i < data.length; i++) {
-        const currentPrice = parseFloat(data[i].mid);
-        ema = (currentPrice - ema) * k + ema;
-    }
-
-    return ema;
+        // CRITICAL FIX: Divide by validCount, NEVER by 'period'
+        return validCount > 0 ? sum / validCount : null;
     },
+    EMA: (data) => {
+        const period = 10;
+        if (!data || data.length === 0) return null;
+
+        const k = 2 / (period + 1);
+        
+        // 1. SAFE SEED: Calculate the initial SMA carefully
+        // We only grab what is available (up to 'period' length)
+        const seedSlice = data.slice(0, period);
+        
+        let validCount = 0;
+        const sum = seedSlice.reduce((acc, val) => {
+            const price = parseFloat(val.mid);
+            if (isNaN(price)) return acc;
+            validCount++;
+            return acc + price;
+        }, 0);
+
+        // If we have no valid data at all, stop.
+        if (validCount === 0) return null;
+
+        // FIX: Divide by validCount (e.g., 9), NOT period (10)
+        let ema = sum / validCount;
+
+        // 2. Loop through the REST of the data
+        // We start at 'period' because those were used for the seed
+        for (let i = period; i < data.length; i++) {
+            const currentPrice = parseFloat(data[i].mid);
+            
+            // Safety: Only update if the new price is valid
+            if (!isNaN(currentPrice)) {
+                ema = (currentPrice - ema) * k + ema;
+            }
+        }
+
+        return ema;
+    },
+
     BOLLINGER_UP: (data) => {
         const period = 20;
         if (data.length < period) return null;
@@ -862,6 +956,34 @@ function updatePriceDisplay() {
         element.classList.add(className);
     }
 
+
+
+    // Nouvelle fonction pour valider le niveau
+  function checkEndOfDay() {
+    const level = TICKER_LEVELS[currentLevelIndex];
+    // Calcul du profit net fait durant la journée
+    const dailyProfit = portfolio - pnlAtStartOfDay;
+
+    if (dailyProfit >= level.target) {
+        toast(`SHIFT COMPLETE! Profit: $${dailyProfit.toFixed(2)}`, 'success');
+        
+        // On passe au niveau suivant
+        currentLevelIndex++;
+        
+        if (currentLevelIndex >= TICKER_LEVELS.length) {
+            alert("VICTORY! You are the new Head of Desk.");
+            location.reload();
+        } else {
+            // On prépare le nouveau jour
+            showLevelBriefing(); 
+            applyLevelConstraints(); 
+        }
+    } else {
+        // Échec : Le joueur n'a pas atteint l'objectif
+        alert(`FIRED! You only made $${dailyProfit.toFixed(2)} out of $${level.target}.`);
+        location.reload();
+    }
+  }
 
 /* ===========================
    Audio: use WebAudio API to generate short sounds
@@ -1165,12 +1287,14 @@ const priceChart = new Chart(ctx, {
 // Replace your entire tickMarket function with this new version
 
 function tickMarket() {
+  if (!gameRunning) return;
 
   // --- NOUVEAUX PARAMÈTRES INTERNES (Du modèle Python) ---
   const TREND_DAMPING_RATE = 0.95; // 0.97 ou 0.95 pour un amortissement fort
   const VOLATILITY_SPREAD_FACTOR = 5.0; 
   const C_REV = 0.01;               
   const C_CAP = 0.25; 
+  const level = TICKER_LEVELS[currentLevelIndex];
 
   // --- 1. Calculate Price Change Components ---
 
@@ -1183,7 +1307,7 @@ function tickMarket() {
     marketTrend = Math.max(-0.2, Math.min(0.2, marketTrend));
   }
   const trendComponent = marketTrend;
-  const noiseComponent = (Math.random() - 0.5) * noiseFactor;
+  const noiseComponent = (Math.random() - 0.5) * noiseFactor * level.vol;
 
   // A. Pression due au Volume du Joueur
   // netVolumeSinceLastTick est mis à jour par les fonctions trade()
@@ -1191,7 +1315,7 @@ function tickMarket() {
 
   // B. Pression due au Volume Simulé (NOUVEAU - Gaussien)
   // Génère un volume net centré sur 0 avec l'écart-type défini
-  const simulatedVolume = randn_bm(0, SIM_VOLUME_STDDEV); 
+  const simulatedVolume = randn_bm(0, SIM_VOLUME_STDDEV * level.vol); 
   const simulatedVolumePressure = simulatedVolume * volumeImpactFactor;
   
   // --- 2. Add the "Anti-Pin" Mean Reversion Force ---
@@ -1277,9 +1401,39 @@ function tickMarket() {
   checkMissions();
 }
 
-setInterval(tickMarket, 800); //MARKET TIMER
+setInterval(tickMarket, 3000); //MARKET TIMER
 
+  function forceLockButtons() {
+    const level = TICKER_LEVELS[currentLevelIndex];
+    
+    // 1. On cible spécifiquement tes boutons de Prop Trading
+    const longBtn = document.querySelector('button[onclick*="LONG"]');
+    const shortBtn = document.querySelector('button[onclick*="SHORT"]');
 
+    if (!longBtn || !shortBtn) return; // Sécurité si les boutons ne sont pas encore rendus
+
+    if (!TICKER_LEVELS[currentLevelIndex].allowProp) {
+        // --- VERROUILLAGE (Niveau 1) ---
+        [longBtn, shortBtn].forEach(btn => {
+            btn.disabled = true;
+            btn.style.opacity = "0.15";
+            btn.style.filter = "grayscale(1) brightness(0.5)";
+            btn.style.cursor = "not-allowed";
+            btn.style.pointerEvents = "none"; // Sécurité totale contre le clic
+            btn.title = "Unlocks at Day 2";
+        });
+    } else {
+        // --- DÉVERROUILLAGE (Niveau 2+) ---
+        [longBtn, shortBtn].forEach(btn => {
+            btn.disabled = false;
+            btn.style.opacity = "1";
+            btn.style.filter = "none";
+            btn.style.cursor = "pointer";
+            btn.style.pointerEvents = "auto";
+            btn.title = "";
+        });
+    }
+  }
 
 
 function applyScript() {
@@ -1726,6 +1880,12 @@ function updateInfo(){
       toast('Not enough cash for margin requirement', 'error');
       return;
     }
+
+    // SÉCURITÉ NIVEAU
+    if (!TICKER_LEVELS[currentLevelIndex].allowProp) {
+        toast("Feature locked for your current rank!", "error");
+        return;
+
     
     // For both longs and shorts, cash is put aside.
     portfolio -= cost;
@@ -1744,8 +1904,9 @@ function updateInfo(){
     renderPositionsPanel(); // Update the positions panel
     checkMissions();
   }
+  }
 
-  const tickerTape = document.getElementById('ticker-tape');
+const tickerTape = document.getElementById('ticker-tape');
 
 function applyNewsImpact(impact) {
   toast(`EVENT: ${impact.percent ? 'Price Jolt!' : impact.variable + ' affected!'}`, 'info');
@@ -2679,21 +2840,7 @@ document.getElementById('muteBtn').innerText = 'Mute';
 initializeBackgroundAudio();
 renderPositionsPanel();
 spawnMissions(true);
-/* ===========================
-   Initialization & housekeeping
-   =========================== */
-turretLines.forEach(l => { l.led.style.background = 'green'; });
-renderGamificationPanel();
-updateInfo();
-updateQuotePanel();
-renderXP();
-document.getElementById('muteBtn').innerText = 'Mute';
 
-initializeBackgroundAudio();
-renderPositionsPanel();
-
-// --- DÉMARRAGE DU MISSION CONTROL (1 seule fois) ---
-spawnMissions(true); // <--- DOIT ÊTRE ICI ET AVEC 'true'
 
 // --- Start the News Ticker ---
 setInterval(spawnNewsItem, 6100); 
@@ -2712,7 +2859,173 @@ setInterval(renderGamificationPanel, 1000);
 /* ===========================
    CSV Export Logic
    =========================== */
+
 function exportMarketData() {
+    console.log("Export started...");
+    
+    if (typeof marketHistory === 'undefined' || marketHistory.length === 0) {
+        toast('No market data to export yet!', 'error');
+        return;
+    }
+
+    // 1. Define CSV Headers (Removed BB_Upper and BB_Lower)
+    const headers = [
+        'Time', 'Bid', 'Ask', 'Mid', 'Spread', 'Trend Factor', 'Net Volume',
+        'SMA_20', 'EMA_10'
+    ];
+    
+    // 2. Convert history array to CSV string
+    const csvRows = [headers.join(',')];
+
+    marketHistory.forEach((row, index) => {
+        const dataAtThisPoint = marketHistory.slice(0, index + 1);
+
+        // Only call indicators that exist in your IndicatorLibrary
+        const sma = IndicatorLibrary.SMA(dataAtThisPoint);
+        const ema = IndicatorLibrary.EMA(dataAtThisPoint);
+
+        const values = [
+            row.timestamp,
+            row.bid,
+            row.ask,
+            row.mid,
+            row.spread,
+            row.trend,
+            row.volume,
+            sma !== null ? sma.toFixed(4) : '',
+            ema !== null ? ema.toFixed(4) : ''
+        ];
+        csvRows.push(values.join(','));
+    });
+
+    try {
+        const csvString = csvRows.join('\n');
+        const blob = new Blob([csvString], { type: 'text/csv' });
+        const url = window.URL.createObjectURL(blob);
+        
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `market_analysis_${new Date().toISOString().slice(0,10)}.csv`;
+        
+        document.body.appendChild(a);
+        a.click();
+        
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+        
+        toast('Export successful!', 'success');
+    } catch (err) {
+        console.error("Export Error:", err);
+        toast('Export failed.', 'error');
+    }
+}
+
+/* =========================== 
+   THE TICKING DESK LOGIC 
+   =========================== */
+
+let currentLevelIndex = 0;
+let pnlAtStartOfDay = 1000000;
+
+const TICKER_LEVELS = [
+    { day: 1, title: "The Rookie Morning", target: 2000, vol: 0.8, desc: "Welcome to the desk. You need to generate <b>$2,000</b> in net profit to keep your chair." },
+    { day: 2, title: "Inventory Stress", target: 5000, vol: 1.2, desc: "Market is getting nervous. Target: <b>$5,000</b>. Don't blow up." },
+    { day: 3, title: "Volatility Spike", target: 12000, vol: 2.0, desc: "Big news expected. Volatility is up. Reach <b>$12,000</b> to prove you're not just lucky." },
+    { day: 4, title: "Liquidity Crisis", target: 30000, vol: 2.5, desc: "Spreads are widening. Clients are panicking. Target: <b>$30,000</b>. Good luck." },
+    { day: 5, title: "The Head of Desk", target: 100000, vol: 3.0, desc: "Final test. Generate <b>$100,000</b> today and the desk is yours." }
+];
+
+// Fonction pour afficher le briefing
+function showLevelBriefing() {
+    const level = TICKER_LEVELS[currentLevelIndex];
+    document.getElementById('briefing-modal').style.display = 'flex';
+    document.getElementById('briefing-day-tag').innerText = `DAY ${level.day} // STATUS: PENDING`;
+    document.getElementById('briefing-title').innerText = level.title;
+    document.getElementById('briefing-text').innerHTML = `<p>${level.desc}</p><p>> TARGET: <b>$${level.target.toLocaleString()}</b></p>`;
+    
+    // On freeze le temps
+    gameRunning = false;
+}
+
+function startNewShift() {
+    document.getElementById('briefing-modal').style.display = 'none';
+    pnlAtStartOfDay = portfolio; // On enregistre le capital au début
+    simDate.setHours(CLOCK_START_HOUR, 0, 0, 0); // Reset l'horloge à 08:00
+    gameRunning = true;
+    toast(`Day ${currentLevelIndex + 1} Started. Good luck.`, 'success');
+}
+
+// Modifier ta fonction tickClock existante pour vérifier la fin de journée
+// (Trouve ta fonction tickClock() et ajoute ceci à l'intérieur) :
+function tickClock() {
+    if (!gameRunning) return; // Empêche le temps de couler pendant le modal
+
+    simDate = new Date(simDate.getTime() + 60*1000);
+    const hh = simDate.getHours().toString().padStart(2,'0');
+    const mm = simDate.getMinutes().toString().padStart(2,'0');
+    document.getElementById('clock').innerText = `${hh}:${mm}`;
+
+    // Fin de journée à 18h (Fin du shift)
+    if (simDate.getHours() === 18 && simDate.getMinutes() === 0) {
+      gameRunning = false;
+      endShift();
+    }
+}
+
+function endShift() {
+    gameRunning = false;
+    let dailyProfit = pnl_var;
+    let target = TICKER_LEVELS[currentLevelIndex].target;
+
+    if (dailyProfit >= target) {
+        currentLevelIndex++;
+        if (currentLevelIndex >= TICKER_LEVELS.length) {
+            alert("CONGRATULATIONS! You mastered The Ticking Desk. You're a legend.");
+            location.reload();
+        } else {
+            alert(`Shift Over. Profit: $${dailyProfit.toFixed(2)}. Target Met!`);
+            showLevelBriefing();
+        }
+    } else {
+        alert(`Shift Over. Profit: $${dailyProfit.toFixed(2)}. You failed to reach the $${target} target. YOU'RE FIRED.`);
+        location.reload();
+    }
+}
+
+// Lancer le premier briefing au chargement
+  window.onload = function() {
+      // Garde tes initialisations existantes
+      initializeBackgroundAudio();
+      // ...
+      showLevelBriefing(); 
+  };
+
+
+  function applyLevelConstraints() {
+    const level = TICKER_LEVELS[currentLevelIndex];
+    
+    // On récupère tous les boutons de Prop Trading (Long / Short)
+    const propButtons = [
+        document.querySelector('button[onclick="takeLong(0)"]'),
+        document.querySelector('button[onclick="takeShort(0)"]'),
+        document.querySelector('button[onclick="takeLong(1)"]'),
+        document.querySelector('button[onclick="takeShort(1)"]'),
+        document.querySelector('button[onclick="takeLong(2)"]'),
+        document.querySelector('button[onclick="takeShort(2)"]')
+    ];
+
+    propButtons.forEach(btn => {
+        if (btn) {
+            btn.disabled = !level.allowProp;
+            // Optionnel : ajouter une classe pour l'effet visuel locked
+            if (!level.allowProp) btn.parentElement.classList.add('locked-feature');
+            else btn.parentElement.classList.remove('locked-feature');
+        }
+    });
+  }
+
+/*function exportMarketData() {
     if (marketHistory.length === 0) {
         toast('No market data to export yet!', 'error');
         return;
@@ -2753,10 +3066,8 @@ function exportMarketData() {
     // 5. Cleanup
     document.body.removeChild(a);
     toast('Market data exported successfully!', 'success');
-}
+}*/
 
 </script>
 </body>
 </html>
-
-
