@@ -958,32 +958,7 @@ function updatePriceDisplay() {
 
 
 
-    // Nouvelle fonction pour valider le niveau
-  function checkEndOfDay() {
-    const level = TICKER_LEVELS[currentLevelIndex];
-    // Calcul du profit net fait durant la journée
-    const dailyProfit = portfolio - pnlAtStartOfDay;
-
-    if (dailyProfit >= level.target) {
-        toast(`SHIFT COMPLETE! Profit: $${dailyProfit.toFixed(2)}`, 'success');
-        
-        // On passe au niveau suivant
-        currentLevelIndex++;
-        
-        if (currentLevelIndex >= TICKER_LEVELS.length) {
-            alert("VICTORY! You are the new Head of Desk.");
-            location.reload();
-        } else {
-            // On prépare le nouveau jour
-            showLevelBriefing(); 
-            applyLevelConstraints(); 
-        }
-    } else {
-        // Échec : Le joueur n'a pas atteint l'objectif
-        alert(`FIRED! You only made $${dailyProfit.toFixed(2)} out of $${level.target}.`);
-        location.reload();
-    }
-  }
+   
 
 /* ===========================
    Audio: use WebAudio API to generate short sounds
@@ -2794,6 +2769,40 @@ function checkAchievements(){
   });
   renderGamificationPanel();
 }
+
+
+
+ // Nouvelle fonction pour valider le niveau
+  function checkEndOfDay() {
+    const level = TICKER_LEVELS[currentLevelIndex];
+    // Calcul du profit net fait durant la journée
+    const dailyProfit = pnl_var;
+
+    if (dailyProfit >= level.target) {
+        toast(`SHIFT COMPLETE! Profit: $${dailyProfit.toFixed(2)}`, 'success');
+        
+        // On passe au niveau suivant
+        currentLevelIndex++;
+        
+        if (currentLevelIndex >= TICKER_LEVELS.length) {
+            alert("VICTORY! You are the new Head of Desk.");
+            location.reload();
+        } else {
+            // On prépare le nouveau jour
+            showLevelBriefing(); 
+            applyLevelConstraints(); 
+        }
+    } else {
+        // Échec : Le joueur n'a pas atteint l'objectif
+        alert(`FIRED! You only made $${dailyProfit.toFixed(2)} out of $${level.target}.`);
+        location.reload();
+    }
+  }
+
+
+
+
+
 
 /* objectives: spawn several types (including streak and multi-client) */
 
