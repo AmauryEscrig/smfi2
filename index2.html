@@ -341,6 +341,33 @@
       display: inline-block;
   }
 
+
+  #trade-qty {
+    background: transparent; /* Makes it look like normal text */
+    border: none;
+    color: #eee; /* Matches your body text color */
+    font-family: inherit;
+    font-size: 13px; /* Matches your current .panel-inputs font-size */
+    width: 70px;
+    letter-spacing: 1px; /* Makes it look more like a digital readout */
+    text-align: center;
+    outline: none;
+    cursor: text;
+    }
+
+    /* When the player is actually typing, give it a subtle glow */
+    #trade-qty:focus {
+        color: #ffa500; /* Orange highlight while typing */
+        border-bottom: 1px solid #ffa500;
+    }
+
+    /* Hide the annoying up/down arrows browsers add to number inputs */
+    #trade-qty::-webkit-inner-spin-button,
+    #trade-qty::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
   /* Code Lab Drawer */
 #code-lab {
     position: fixed;
@@ -426,6 +453,18 @@
   .day-tag { font-size: 12px; color: #4CAF50; margin-bottom: 5px; display: block; }
 
 
+  /* Remove arrows from Chrome, Safari, Edge, and Opera */
+  #trade-qty::-webkit-outer-spin-button,
+  #trade-qty::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  /* Remove arrows from Firefox */
+  #trade-qty[type=number] {
+    -moz-appearance: textfield;
+  }
+
 
   /* Style pour les boutons désactivés */
   button:disabled {
@@ -452,6 +491,88 @@
   }
 
 
+    /* Button Hotkey Labels */
+  .hotkey {
+      display: inline-block;
+      color: #00ffff; /* Cyan */
+      border: 1px solid rgba(0, 255, 255, 0.4);
+      background: rgba(0, 255, 255, 0.1);
+      font-size: 0.7rem;
+      padding: 1px 4px;
+      border-radius: 3px;
+      margin-right: 8px;
+      font-family: 'Courier New', monospace;
+      vertical-align: middle;
+      box-shadow: 0 0 4px rgba(0, 255, 255, 0.2);
+  }
+
+  /* Make sure buttons look like a single unit */
+  .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.1s, box-shadow 0.1s;
+  }
+
+  .btn:active {
+      transform: translateY(1px);
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+  }
+
+  /* --- THE TICKING DESK: PRO HUD STYLES --- */
+
+  /* 1. The Stealth Quantity Input */
+  #trade-qty {
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid #444;
+      color: #ffa500;
+      font-family: 'Courier New', monospace;
+      font-size: 16px;
+      font-weight: bold;
+      width: 60px;
+      text-align: center;
+      outline: none;
+      transition: all 0.2s;
+  }
+  #trade-qty:focus { border-bottom-color: #00ffff; color: #00ffff; }
+  #trade-qty::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+  /* 2. Hotkey Labels (Cyan/Light Blue) */
+  .hotkey {
+      font-size: 10px;
+      color: #00ffff; /* Cyan */
+      font-family: 'Courier New', monospace;
+      font-weight: bold;
+      margin-right: 6px;
+      border: 1px solid rgba(0, 255, 255, 0.3);
+      padding: 1px 3px;
+      border-radius: 2px;
+      text-transform: uppercase;
+  }
+
+  /* 3. Flash Feedback Animations */
+  @keyframes flash-green {
+      0% { background-color: rgba(0, 255, 0, 0.3); }
+      100% { background-color: transparent; }
+  }
+  @keyframes flash-red {
+      0% { background-color: rgba(255, 0, 0, 0.3); }
+      100% { background-color: transparent; }
+  }
+  .price-up-flash { animation: flash-green 0.4s ease-out; }
+  .price-down-flash { animation: flash-red 0.4s ease-out; }
+
+  /* 4. Qty Mode Indicator */
+  #qty-mode-indicator {
+      font-size: 10px;
+      padding: 2px 4px;
+      border-radius: 3px;
+      margin-left: 5px;
+      background: #2e7d32; /* Green */
+      color: white;
+  }
+  .mode-sub #qty-mode-indicator { background: #c62828; } /* Red */
 
 </style>
 </head>
@@ -529,7 +650,7 @@
   <div id="trading-station">
     <div class="panel-inputs">
       <div>Price: €<span id="market-price">100</span></div>
-      <div>Qty: <span id="qty-panel">0</span></div>
+      <div id="order-entry-container">Qty: <input type="number" id="trade-qty" value="100"><span id="qty-mode-indicator">ADD</span></div>
       <div>Total: €<span id="total-value">0</span></div>
       <div>Comm: €<span id="trade-commission">0</span></div>
     </div>
@@ -544,8 +665,8 @@
     </div>
 
     <div class="action-buttons">
-      <button class="btn buy" onclick="buyToInventory()">BUY TO INV.</button>
-      <button class="btn sell" onclick="sellFromInventory()">SELL FROM INV.</button>
+      <button class="btn buy" onclick="buyToInventory()"><span class="hotkey">Z</span>BUY TO INV.</button>
+      <button class="btn sell" onclick="sellFromInventory()"><span class="hotkey">S</span>SELL FROM INV.</button>
     </div>
     <div class="action-buttons">
       <button class="btn buy" onclick="openPosition('LONG')">TAKE LONG</button>
@@ -571,9 +692,9 @@
     <p id="quote-total"></p>
     <p id="quote-commission"></p>
     <div id="quote-actions">
-      <button class="btn buy" onclick="acceptQuote('QUOTE')">QUOTE</button>
+      <button class="btn buy" onclick="acceptQuote('QUOTE')"><span class="hotkey">Q</span>QUOTE</button>
       <button class="btn" style="background-color:#9400D3;" onclick="acceptQuote('TAKE_POSITION')">TAKE POSITION</button>
-      <button class="btn sell" onclick="refuseCurrentQuote()">REFUSE</button>
+      <button class="btn sell" onclick="refuseCurrentQuote()"><span class="hotkey">D</span>REFUSE</button>
     </div>
   </div>
   <div id="positions-list">
@@ -1058,6 +1179,37 @@ function isPhoneOpen(){
   // The ghost call to playAudio() has been removed.
   return true;
 }
+
+
+    // Wait for the DOM to be ready
+    document.addEventListener('DOMContentLoaded', () => {
+        const qtyInput = document.getElementById('trade-qty');
+
+        if (qtyInput) {
+            qtyInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    // 1. Prevent default behavior (like submitting a form)
+                    e.preventDefault();
+                    
+                    // 2. "Blur" the input (this unselects it and hides the cursor)
+                    this.blur();
+                    
+                    // 3. Optional: Add a little visual "Success" flash
+                    this.style.transition = '0.2s';
+                    this.style.backgroundColor = 'rgba(0, 255, 0, 0.2)';
+                    setTimeout(() => {
+                        this.style.backgroundColor = 'transparent';
+                    }, 200);
+
+                    // 4. Send a toast so the player knows the value is locked
+                    if (typeof toast === 'function') {
+                        toast(`Quantity set to ${this.value}`, 'info');
+                    }
+                }
+            });
+        }
+    });
+
 
 /**
  * Calculates the Total Capital At Risk (Total CAR) as a percentage of Net Worth.
@@ -1547,16 +1699,29 @@ function clearAllIndicators() {
 /* ===========================
    Trading station functions
    =========================== */
-function changeQty(amount){
-  qty += amount;
-  if (qty < 0) qty = 0;
-  document.getElementById('qty-panel').innerText = qty;
-  updateTotal();
-}
-function updateTotal(){
-  document.getElementById('total-value').innerText = (qty * market.mid).toFixed(2);
-  document.getElementById('trade-commission').innerText = (qty * market.mid * commissionRateBase).toFixed(2);
-}
+  function changeQty(amount) {
+      // 1. Get the new input element
+      const qtyInput = document.getElementById('trade-qty');
+      if (!qtyInput) return;
+
+      // 2. Get current value, add the amount
+      let currentVal = parseInt(qtyInput.value) || 0;
+      let newVal = currentVal + amount;
+
+      // 3. Safety: Don't allow negative quantity
+      if (newVal < 0) newVal = 0;
+
+      // 4. Update the .value (instead of .innerText)
+      qtyInput.value = newVal;
+
+      // 5. Visual feedback (Optional: same flash as the keyboard)
+      qtyInput.style.color = '#ffa500';
+      setTimeout(() => qtyInput.style.color = '#eee', 100);
+  }
+  function updateTotal(){
+    document.getElementById('total-value').innerText = (qty * market.mid).toFixed(2);
+    document.getElementById('trade-commission').innerText = (qty * market.mid * commissionRateBase).toFixed(2);
+  }
 
 /*function buyStock(){
   if (qty <= 0) return;
@@ -1619,6 +1784,7 @@ function updateInfo(){
    =========================== */
 
     function buyToInventory() {
+      const qty = parseInt(document.getElementById('trade-qty').value) || 0;
       if (qty <= 0) return;
 
       // --- RISK CHECK START ---
@@ -1657,6 +1823,7 @@ function updateInfo(){
     }
 
     function sellFromInventory() {
+      const qty = parseInt(document.getElementById('trade-qty').value) || 0;
       if (qty <= 0) return;
       if (inventoryStocks < qty) {
         toast('Not enough shares in inventory to sell', 'error');
@@ -2377,6 +2544,10 @@ function updateQuotePanel(){
       // Check objectives, play sounds, etc.
       playTradeSound();
       total_trade_counter +=1;
+      // Add these 3 lines at the very end of your "if (tradeSuccess)" block:
+      currentQuote = null;
+      updateQuotePanel();
+      if (typeof resetLineForClient === 'function') resetLineForClient(client);
     }
 
     // --- This part runs regardless, to clean up the UI ---
@@ -3035,6 +3206,133 @@ function exportMarketData() {
         toast('Export failed.', 'error');
     }
 }
+
+    /* ==========================================================================
+      THE TICKING DESK: AZERTY SYMMETRICAL CONTROLLER
+      ========================================================================== */
+
+    let lastPrice = 0;
+    let qtyMode = 'add'; 
+    const qtyPresets = [10, 50, 100, 500, 1000];
+
+    // 1. REPLACING/UPDATING CORE FUNCTIONS
+    function changeQty(amount) {
+        const input = document.getElementById('trade-qty');
+        let val = parseInt(input.value) || 0;
+        input.value = Math.max(0, val + amount);
+    }
+
+    // 2. THE FLATTEN EVERYTHING FUNCTION (Key E)
+    function flattenEverything() {
+        // A. Close all margin positions
+        if (positions.length > 0) {
+            // We go backwards to avoid index shifting issues
+            for (let i = positions.length - 1; i >= 0; i--) {
+                closePosition(i);
+            }
+        }
+        // B. Liquidate Inventory
+        if (inventoryStocks > 0) {
+            const qtyToSell = inventoryStocks;
+            const proceeds = qtyToSell * market.bid;
+            portfolio += proceeds;
+            inventoryStocks = 0;
+            inventoryAvgPrice = 0;
+            toast(`FLATTENED: Sold ${qtyToSell} stocks`, 'info');
+        }
+        updateInfo();
+    }
+
+    // 3. KEYBOARD LISTENER
+    window.addEventListener('keydown', function(e) {
+    const qtyInput = document.getElementById('trade-qty');
+    
+    // 1. Safety: If you are typing a number, don't trigger trades
+    if (document.activeElement === qtyInput) {
+        if (e.key === 'Enter') { e.preventDefault(); qtyInput.blur(); }
+        return;
+    }
+
+    const key = e.key.toLowerCase(); // Use .key for reliability on AZERTY
+
+    // 2. Qty Presets (1, 2, 3, 4, 5)
+    // Works with both the main row and Numpad
+    if (['1','2','3','4','5'].includes(key)) {
+        const index = parseInt(key) - 1;
+        const delta = qtyPresets[index];
+        let current = parseInt(qtyInput.value) || 0;
+        
+        qtyInput.value = (qtyMode === 'add') ? (current + delta) : Math.max(0, current - delta);
+        
+        // Cyan flash for feedback
+        qtyInput.style.color = '#00ffff'; 
+        setTimeout(() => qtyInput.style.color = '#ffa500', 150);
+        return;
+    }
+
+    // 3. Action Logic (The Symmetrical Diamond)
+    switch(key) {
+        case 'z': // BUY
+            buyToInventory(); 
+            break;
+        case 's': // SELL
+            sellFromInventory(); 
+            break;
+        case 'q': // ACCEPT (Left flank)
+            if (currentQuote) {
+                acceptCurrentQuote(); // Fixed function name
+            } else {
+                console.log("No active quote to accept");
+            }
+            break;
+        case 'd': // REFUSE (Right flank)
+            if (currentQuote) {
+                refuseCurrentQuote();
+            } else {
+                console.log("No active quote to refuse");
+            }
+            break;
+        case 'x': // TOGGLE +/-
+            qtyMode = (qtyMode === 'add') ? 'sub' : 'add';
+            const indicator = document.getElementById('qty-mode-indicator');
+            if(indicator) indicator.innerText = qtyMode.toUpperCase();
+            document.getElementById('order-entry-container').classList.toggle('mode-sub', qtyMode === 'sub');
+            break;
+        case 'c': // CLEAR
+            qtyInput.value = 0; 
+            break;
+        case 'a': // ABORT (Panic close oldest)
+            if (typeof positions !== 'undefined' && positions.length > 0) {
+                closePosition(0); 
+            }
+            break;
+        case 'e': // FLATTEN (Exit everything)
+            flattenEverything(); 
+            break;
+        case ' ': // SPACEBAR
+            e.preventDefault(); 
+            if (currentQuote) acceptCurrentQuote();
+            break;
+        case 'enter': // QUICK INPUT
+            e.preventDefault();
+            qtyInput.focus();
+            qtyInput.select();
+            break;
+    }
+});
+
+    // 4. FLASH FEEDBACK HOOK
+    // Update your existing renderPositions or updateUI function to include this:
+    function getFlashClass() {
+        let flash = "";
+        if (market.mid > lastPrice) flash = "price-up-flash";
+        else if (market.mid < lastPrice) flash = "price-down-flash";
+        lastPrice = market.mid;
+        return flash;
+    }
+
+    // IMPORTANT: In your renderPositions() function, add the flash class to the row div:
+    // Example: html += `<div class="position-row ${getFlashClass()}">...</div>`;
 
 /* =========================== 
    THE TICKING DESK LOGIC 
