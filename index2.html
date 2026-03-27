@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <title>The Ticking Desk</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
   /* ---------- Layout & theme (dark, orange accents) ---------- */
@@ -468,7 +468,7 @@
   </div>
 
   <audio id="bg-audio"  loop>
-    <source src="bg_audio2.mp3" type="audio/mpeg">
+    <source src="bg_audio.mp3" type="audio/mpeg">
   </audio> 
   <audio id="ring">
     <source src="ring.wav">
@@ -1376,7 +1376,7 @@ function tickMarket() {
   checkMissions();
 }
 
-setInterval(tickMarket, 3000); //MARKET TIMER
+setInterval(tickMarket, 2000); //MARKET TIMER
 
   function forceLockButtons() {
     const level = TICKER_LEVELS[currentLevelIndex];
@@ -1695,92 +1695,87 @@ function updateInfo(){
     // --- Quote Handling Master Function ---
 
     function acceptQuote(type) {
-      if (!currentQuote) return;
-      
-      const q = currentQuote;
-      let tradeSuccess = false;
+    if (!currentQuote) return;
 
-      // Helper variables for risk check in this function
-      let potentialNewInventoryStocks = inventoryStocks;
-      const currentTNW = totalNetWorth;
+    const q = currentQuote;
+    let tradeSuccess = false;
+    let potentialNewInventoryStocks = inventoryStocks;
+    const currentTNW = totalNetWorth; // FIX: was undefined outside updateInfo() before, now correctly reads the global
 
-      if (type === 'TAKE_POSITION') {
-        // --- Logic for the "Take Position" button ---
-        // This uses the advanced netting logic we already built.
+    if (type === 'TAKE_POSITION') {
         const tradeDirection = (q.direction === 'BUY') ? 'BUY' : 'SELL';
         tradeSuccess = executeClientTrade(tradeDirection, q.qty, q.price);
 
-      } else if (type === 'QUOTE') {
-        // --- NEW Logic for the "Quote" button ---
+    } else if (type === 'QUOTE') {
+
         if (q.direction === 'SELL') { // Client buys from us, we SELL from inventory
+            potentialNewInventoryStocks = inventoryStocks - q.qty;
+            const potentialAPV = Math.abs(potentialNewInventoryStocks) * market.mid;
+            const potentialTotalCAR = (potentialAPV / currentTNW) * 100;
 
-          potentialNewInventoryStocks = inventoryStocks - q.qty;
-            
-          // Risk Check: Ensure the resulting short position isn't too large
-          const potentialAPV = Math.abs(potentialNewInventoryStocks) * market.mid;
-          const potentialTotalCAR = (potentialAPV / currentTNW) * 100;
+            if (potentialTotalCAR > MAX_INVESTED_PERCENTAGE) {
+                toast(`Quote rejected! Accepting would exceed the ${MAX_INVESTED_PERCENTAGE}% risk limit.`, 'error');
+                // FIX: No return here. Just leave tradeSuccess = false and fall through.
+            } else if (inventoryStocks >= q.qty) {
+                portfolio += q.qty * q.price;
+                inventoryStocks -= q.qty;
+                netVolumeSinceLastTick -= q.qty;
+                playerNetVolume -= q.qty; // FIX: was `qty` (undefined here), must be `q.qty`
+                toast(`Quoted ${q.qty} to client from inventory.`, 'success');
+                tradeSuccess = true;
+                total_trade_counter += 1;
+            } else {
+                toast('Not enough shares in inventory to quote client!', 'error');
+            }
 
-          if (potentialTotalCAR > MAX_INVESTED_PERCENTAGE) {
-              toast(`Quote rejected! Accepting would exceed the ${MAX_INVESTED_PERCENTAGE}% risk limit.`, 'error');
-              return; 
-          }
-          if (inventoryStocks >= q.qty) {
-            portfolio += q.qty * q.price;
-            inventoryStocks -= q.qty;
-            netVolumeSinceLastTick -= q.qty;
-            playerNetVolume -= qty;
-            toast(`Quoted ${q.qty} to client from inventory.`, 'success');
-            tradeSuccess = true;
-            total_trade_counter +=1;
-          } else {
-            toast('Not enough shares in inventory to quote client!', 'error');
-          }
         } else { // Client sells to us, we BUY to inventory
+            potentialNewInventoryStocks = inventoryStocks + q.qty;
+            const potentialAPV = Math.abs(potentialNewInventoryStocks) * market.mid;
+            const potentialTotalCAR = (potentialAPV / currentTNW) * 100;
 
-          potentialNewInventoryStocks = inventoryStocks + q.qty;
-            
-          // Risk Check: Ensure the resulting long position isn't too large
-          const potentialAPV = Math.abs(potentialNewInventoryStocks) * market.mid;
-          const potentialTotalCAR = (potentialAPV / currentTNW) * 100;
-
-          if (potentialTotalCAR > MAX_INVESTED_PERCENTAGE) {
-              toast(`Quote rejected! Accepting would exceed the ${MAX_INVESTED_PERCENTAGE}% risk limit.`, 'error');
-              return;
-          } 
-          const cost = q.qty * q.price;
-          if (portfolio >= cost) {
-            portfolio -= cost;
-            const oldTotalCost = inventoryStocks * inventoryAvgPrice;
-            inventoryStocks += q.qty;
-            inventoryAvgPrice = (oldTotalCost + cost) / inventoryStocks;
-            netVolumeSinceLastTick += q.qty;
-            playerNetVolume += qty;
-            toast(`Quoted ${q.qty} from client to inventory.`, 'success');
-            tradeSuccess = true;
-            total_trade_counter +=1;
-          } else {
-            toast('Not enough cash to quote client!', 'error');
-          }
+            if (potentialTotalCAR > MAX_INVESTED_PERCENTAGE) {
+                toast(`Quote rejected! Accepting would exceed the ${MAX_INVESTED_PERCENTAGE}% risk limit.`, 'error');
+                // FIX: No return here. Just leave tradeSuccess = false and fall through.
+            } else {
+                const cost = q.qty * q.price;
+                if (portfolio >= cost) {
+                    portfolio -= cost;
+                    const oldTotalCost = inventoryStocks * inventoryAvgPrice;
+                    inventoryStocks += q.qty;
+                    inventoryAvgPrice = (oldTotalCost + cost) / inventoryStocks;
+                    netVolumeSinceLastTick += q.qty;
+                    playerNetVolume += q.qty; // FIX: was `qty` (undefined here), must be `q.qty`
+                    toast(`Quoted ${q.qty} from client to inventory.`, 'success');
+                    tradeSuccess = true;
+                    total_trade_counter += 1;
+                } else {
+                    toast('Not enough cash to quote client!', 'error');
+                }
+            }
         }
-      }
+    }
 
-      // --- Post-Trade Actions ---
-      if (tradeSuccess) {
+    // --- Post-Trade Actions (only runs on success) ---
+    if (tradeSuccess) {
         const earnedComm = (q.direction === 'SELL') ? (q.qty * q.price * commissionRateBase) : 0;
         commission += earnedComm;
-        chemistry[q.client] = (chemistry[q.client] || 0) + 1;
-        // ... any other game mechanics for a successful trade
+        // FIX: Removed the `chemistry[q.client] += 1` that was here before.
+        // calculateChemistryDelta already handles the full bonus. Adding +1 separately was double-counting.
+        const delta = calculateChemistryDelta(true, q.qty, q.price, currentTNW);
+        chemistry[q.client] = (chemistry[q.client] || 0) + delta;
+        updateChemistryUI(q.client);
+        currentQuote = null; // FIX: Only cleared on success, so refuse button still works on failure
+        updateQuotePanel();
+        resetLineForClient(q.client);
+        addXP(Math.floor(Math.min(300, q.qty * q.price / 250)));
         playTradeSound();
-      }
-
-      updateInfo(); // CRITICAL: This updates all top panels
-      
-      // Cleanup
-      currentQuote = null;
-      updateQuotePanel();
-      resetLineForClient(q.client);
-      checkMissions();
+        checkMissions();
     }
+
+    // This runs always (success or failure) to keep panels in sync
+    updateInfo();
+    renderPositionsPanel();
+}
 
   function renderPositionsPanel() {
     const listEl = document.getElementById('positions-list');
@@ -2180,13 +2175,14 @@ function animateTicker() {
   const modalCloseBtn = document.getElementById('modal-close-btn');
 
   function showDailyReport() {
-    // Calculate final P&L for the report
-    const finalPnl = (portfolio - base_pf);
+    // 1. On récupère DIRECTEMENT le texte affiché dans ton panel P&L
+    // On enlève le symbole '€' ou '$' s'il y en a un pour ne garder que le chiffre
+    const currentPnlText = document.getElementById('pnl').innerText;
 
-    // Populate the modal with the report data
+    // 2. On peuple le modal avec cette valeur exacte
     const modalBody = document.getElementById('modal-body');
     modalBody.innerHTML = `
-      <p>Portfolio P&L: <span>€${finalPnl.toFixed(2)}</span></p>
+      <p>Final P&L: <span style="color: ${parseFloat(currentPnlText) >= 0 ? '#00ff00' : '#ff4444'}">${currentPnlText}</span></p>
       <p>Commissions Earned: <span>€${commission.toFixed(2)}</span></p>
       <p>Ending Shares: <span>${stocks}</span></p>
       <p>Total Trades: <span>${total_trade_counter}</span></p>
@@ -2194,7 +2190,7 @@ function animateTicker() {
 
     // Show the modal
     reportModal.classList.add('active');
-  }
+}
 
   function hideDailyReport() {
     reportModal.classList.remove('active');
@@ -2387,22 +2383,122 @@ function updateQuotePanel(){
     // The bug fix is implicit: updateInfo() is now the single source of truth
     updateInfo();
     renderPositionsPanel();
-
+// --- NEW: Apply chemistry bonus and update UI ---
+    client = currentQuote.client;
+    chemistry[client] = (chemistry[client] || 0) + 1;
+    updateChemistryUI(client);
     // Clear the current quote and reset the turret line
+    // Calculate dynamic bonus based on the order
+    client = currentQuote.client;
+    const tnw = currentTNW || 1000000; 
+    const delta = calculateChemistryDelta(true, currentQuote.qty, currentQuote.price, tnw);
+    
+    // Apply bonus and update UI
+    chemistry[client] = (chemistry[client] || 0) + delta;
+    updateChemistryUI(client);
     currentQuote = null;
     updateQuotePanel();
     resetLineForClient(client);
     updateGamification();
   }
+// --- NEW: Dynamic Chemistry Mathematical Model ---
+function calculateChemistryDelta(isAccepted, qty, price, tnw) {
+    // 1. Base amount
+    let delta = 1.0; 
+
+    // 2. Order Size Modifier (Bonus for every 200 shares)
+    const sizeModifier = qty / 200; 
+    
+    // 3. Risk Modifier (Percentage of total net worth the trade represents)
+    const tradeValue = qty * price;
+    // Assuming 'currentTNW' or 'totalNetWorth' is your global variable for portfolio value
+    const riskPercentage = (tradeValue / tnw) * 100; 
+    const riskModifier = riskPercentage * 0.5; // Weight the risk factor by half
+
+    // Calculate total absolute change
+    delta = delta + sizeModifier + riskModifier;
+    
+    // Round to nearest integer so we don't get messy decimals like +1.43
+    delta = Math.round(delta);
+
+    // Return positive if accepted, negative if refused
+    return isAccepted ? delta : -delta;
+}
+// --- NEW: Function to make Chemistry changes obvious in the UI ---
+function updateChemistryUI(clientName) {
+    const lineObj = turretLines.find(l => l.client === clientName);
+    if (lineObj) {
+        const chemSpan = lineObj.el.querySelector('.chem');
+        if (chemSpan) {
+            const val = chemistry[clientName] || 0;
+            chemSpan.innerText = val > 0 ? `+${val}` : val;
+            
+            if (val > 0) chemSpan.style.color = '#57ff96';
+            else if (val < 0) chemSpan.style.color = '#ff5757';
+            else chemSpan.style.color = '#bdbdbd';
+            
+            chemSpan.style.display = 'inline-block';
+            chemSpan.style.transition = 'transform 0.2s ease';
+            chemSpan.style.transform = 'scale(2.0)'; // Made the pop slightly bigger
+            
+            setTimeout(() => {
+                chemSpan.style.transform = 'scale(1)';
+            }, 300);
+        }
+    }
+}
 /* refuse quote */
-function refuseCurrentQuote(){
-  if (!currentQuote) return;
-  const client = currentQuote.client;
-  // small chemistry penalty could be applied (currently none)
-  currentQuote = null;
-  updateQuotePanel();
-  resetLineForClient(client);
-  updateGamification();
+function refuseCurrentQuote() {
+    // 1. Safety check: ensure a quote actually exists
+    if (!currentQuote) {
+        console.warn("No active quote to refuse.");
+        return;
+    }
+
+    const client = currentQuote.client;
+    
+    // 2. Logic fix: Ensure currentTNW exists or use portfolio + unrealized P&L
+    // In your file, TNW is often calculated as portfolio + unrealizedPnL
+    const tnw = (typeof currentTNW !== 'undefined') ? currentTNW : (portfolio + (typeof unrealizedPnL !== 'undefined' ? unrealizedPnL : 0));
+
+    // 3. Apply the penalty
+    // Ensure calculateChemistryDelta is defined globally in your script
+    if (typeof calculateChemistryDelta === 'function') {
+        const delta = calculateChemistryDelta(false, currentQuote.qty, currentQuote.price, tnw);
+        
+        // Initialize chemistry if it doesn't exist for this client
+        if (typeof chemistry !== 'undefined') {
+            chemistry[client] = (chemistry[client] || 0) + delta;
+            
+            // 4. Update UI
+            if (typeof updateChemistryUI === 'function') {
+                updateChemistryUI(client);
+            }
+        }
+    }
+
+    // 5. Reset the Quote State (CRITICAL for the UI to clear)
+    currentQuote = null;
+    
+    // 6. Refresh the Display
+    if (typeof updateQuotePanel === 'function') {
+        updateQuotePanel();
+    }
+    
+    // 7. Clear the visual 'Line' in the turret
+    if (typeof resetLineForClient === 'function') {
+        resetLineForClient(client);
+    }
+
+    // 8. Update XP/Achievements
+    if (typeof updateGamification === 'function') {
+        updateGamification();
+    }
+    
+    // Optional: Add a small toast notification to confirm action
+    if (typeof toast === 'function') {
+        toast(`Quote from ${client} refused. Chemistry decreased.`, 'error');
+    }
 }
 
 /* ===========================
@@ -2774,30 +2870,40 @@ function checkAchievements(){
 
  // Nouvelle fonction pour valider le niveau
   function checkEndOfDay() {
+    // 1. Extraction propre du chiffre (on vire tout ce qui n'est pas chiffre, point ou signe moins)
+    const pnlText = document.getElementById('pnl').innerText;
+    const finalPnlValue = parseFloat(pnlText.replace(/[^-0-9.]/g, ''));
+    
     const level = TICKER_LEVELS[currentLevelIndex];
-    // Calcul du profit net fait durant la journée
-    const dailyProfit = pnl_var;
 
-    if (dailyProfit >= level.target) {
-        toast(`SHIFT COMPLETE! Profit: $${dailyProfit.toFixed(2)}`, 'success');
+    // 2. Vérification de la condition de réussite
+    if (finalPnlValue >= level.target) {
         
-        // On passe au niveau suivant
-        currentLevelIndex++;
-        
-        if (currentLevelIndex >= TICKER_LEVELS.length) {
-            alert("VICTORY! You are the new Head of Desk.");
-            location.reload();
-        } else {
-            // On prépare le nouveau jour
-            showLevelBriefing(); 
-            applyLevelConstraints(); 
+        // Est-ce qu'on vient de finir le dernier niveau (Jour 5) ?
+        if (currentLevelIndex >= TICKER_LEVELS.length - 1) {
+            alert(`INCROYABLE ! Vous avez terminé le programme.\nProfit Final : ${pnlText}\nVous êtes officiellement Head of Desk.`);
+            // Optionnel : Tu peux reset le jeu ou rediriger
+            return;
         }
+
+        // VICTOIRE : Passage au niveau suivant
+        alert(`MISSION RÉUSSIE !\n\nProfit généré : ${pnlText}\nObjectif : €${level.target}\n\nPréparez-vous pour le Jour ${level.day + 1}.`);
+        
+        currentLevelIndex++; // On incrémente le niveau
+        
+        // On synchronise le portfolio de départ pour le calcul du P&L du lendemain
+        pnlAtStartOfDay = portfolio; 
+        
+        // On met à jour l'UI pour le nouveau niveau (Briefing + Verrouillage boutons)
+        showLevelBriefing(); 
+        forceLockButtons(); 
+
     } else {
-        // Échec : Le joueur n'a pas atteint l'objectif
-        alert(`FIRED! You only made $${dailyProfit.toFixed(2)} out of $${level.target}.`);
-        location.reload();
+        // ÉCHEC : Game Over
+        alert(`VOUS ÊTES VIRÉ !\n\nProfit final : ${pnlText}\nObjectif minimum : €${level.target}\n\nLa sécurité va vous escorter vers la sortie.`);
+        location.reload(); // Redémarre le jeu
     }
-  }
+}
 
 
 
@@ -2938,7 +3044,7 @@ let currentLevelIndex = 0;
 let pnlAtStartOfDay = 1000000;
 
 const TICKER_LEVELS = [
-    { day: 1, title: "The Rookie Morning", target: 2000, vol: 0.8, desc: "Welcome to the desk. You need to generate <b>$2,000</b> in net profit to keep your chair." },
+    { day: 1, title: "The Rookie Morning", target: 20, vol: 0.8, desc: "Welcome to the desk. You need to generate <b>$2,000</b> in net profit to keep your chair." },
     { day: 2, title: "Inventory Stress", target: 5000, vol: 1.2, desc: "Market is getting nervous. Target: <b>$5,000</b>. Don't blow up." },
     { day: 3, title: "Volatility Spike", target: 12000, vol: 2.0, desc: "Big news expected. Volatility is up. Reach <b>$12,000</b> to prove you're not just lucky." },
     { day: 4, title: "Liquidity Crisis", target: 30000, vol: 2.5, desc: "Spreads are widening. Clients are panicking. Target: <b>$30,000</b>. Good luck." },
@@ -2983,23 +3089,16 @@ function tickClock() {
 }
 
 function endShift() {
+    // 1. On arrête le jeu immédiatement pour que le prix ne bouge plus
     gameRunning = false;
-    let dailyProfit = pnl_var;
-    let target = TICKER_LEVELS[currentLevelIndex].target;
 
-    if (dailyProfit >= target) {
-        currentLevelIndex++;
-        if (currentLevelIndex >= TICKER_LEVELS.length) {
-            alert("CONGRATULATIONS! You mastered The Ticking Desk. You're a legend.");
-            location.reload();
-        } else {
-            alert(`Shift Over. Profit: $${dailyProfit.toFixed(2)}. Target Met!`);
-            showLevelBriefing();
-        }
-    } else {
-        alert(`Shift Over. Profit: $${dailyProfit.toFixed(2)}. You failed to reach the $${target} target. YOU'RE FIRED.`);
-        location.reload();
-    }
+    // 2. ON FORCE LA DERNIÈRE MISE À JOUR DU P&L
+    // Cela garantit que le texte HTML dans le panel est recalculé avec le prix actuel
+    updateTotal();
+
+    // 3. Maintenant on vérifie si le niveau est réussi et on affiche le rapport
+    checkEndOfDay(); 
+    showDailyReport();
 }
 
 // Lancer le premier briefing au chargement
