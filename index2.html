@@ -7,7 +7,12 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
   /* ---------- Layout & theme (dark, orange accents) ---------- */
-  body { margin:0; font-family: Arial, sans-serif; background:#222222; color:#eee; display:grid; grid-template-rows:80px 1fr; grid-template-columns:2fr 1fr; gap:6px; height:100vh; /* --- NOUVEAU: Appliquer une échelle globale pour rendre l'UI plus petite --- */
+  body { margin:0; font-family: Arial, sans-serif; background:#222222; color:#eee; height:100vh; overflow:hidden; }
+
+  /* Le wrapper porte la mise à l'échelle (et non plus <body>), pour que les éléments
+     position:fixed (code-lab, modales, toasts) restent positionnés par rapport au vrai
+     viewport et ne soient pas décalés/rendus visibles par le transform. */
+  #app-scale-wrapper { display:grid; grid-template-rows:80px 1fr; grid-template-columns:2fr 1fr; gap:6px; height:100vh;
     transform: scale(0.8);
     transform-origin: top left; /* Assure que la mise à l'échelle se fait à partir du coin supérieur gauche */
     width: 125%; /* Compense la réduction d'échelle pour remplir la fenêtre */
@@ -595,6 +600,7 @@
     <source src="ring.wav">
   </audio> 
 
+<div id="app-scale-wrapper">
 <!-- Top Info Panels -->
 <div id="info-panels">
   <div class="panel"><h3>Portfolio:</h3><p id="portfolio">€1,000,000</p></div>
@@ -733,11 +739,11 @@
     <h3><i class="fas fa-microchip"></i> INDICATORS</h3>
     <div id="active-indicators-list" style="text-align: left; padding: 10px; font-size: 11px; color: #bbb;">
         <div class="indicator-item" style="margin-bottom: 8px;">
-            <input type="checkbox" id="toggle-sma" onchange="toggleIndicator('SMA')"> 
+            <input type="checkbox" id="toggle-sma" checked onchange="toggleIndicator('SMA')"> 
             <label for="toggle-sma" style="color: #ffcd56;">SMA (20 Period)</label>
         </div>
         <div class="indicator-item" style="margin-bottom: 8px;">
-            <input type="checkbox" id="toggle-ema" onchange="toggleIndicator('EMA')"> 
+            <input type="checkbox" id="toggle-ema" checked onchange="toggleIndicator('EMA')"> 
             <label for="toggle-ema" style="color: #4bc0c0;">EMA (10 Period)</label>
         </div>
         <div class="indicator-item" style="margin-bottom: 8px;">
@@ -757,6 +763,7 @@
 
   </div>
 </div>
+</div><!-- /#app-scale-wrapper -->
 
 <!-- Daily Report Modal -->
 <div id="report-modal" class="modal-overlay">
@@ -809,7 +816,7 @@ let gameRunning = false;
 
 /* New variables for the trend-based market model */
 let marketTrend = 0;             // Current trend direction. Positive = up, Negative = down.
-const trendPersistence = 0.8;   // 98% chance the trend continues each tick.
+const trendPersistence = 0.8;   // Used as Math.random() > trendPersistence: ~20% chance of a trend shift each tick.
 const trendVolatility = 0.05;    // How sharply the trend can change direction.
 const noiseFactor = 0.008;         // The amount of random noise in each tick.
 
@@ -855,7 +862,7 @@ const SIM_VOLUME_STDDEV = SIM_VOLUME_SCALE / 10; // L'écart-type (sigma) : 10% 
 // L'impact du volume est déjà défini par volumeImpactFactor
 
 // --- New Risk Variables ---
-const MAX_INVESTED_PERCENTAGE = 4; // Risk policy limit (5%)
+const MAX_INVESTED_PERCENTAGE = 4; // Risk policy limit (4%)
 let totalNetWorth = 1000000; // Will be updated on every tick
 
 // New Global Risk Policy Variable for Proprietary Positions
@@ -866,6 +873,14 @@ let clients = ['Goldman Sachs','JP Morgan','Citadel','Bridgewater','BlackRock','
 let turretLines = []; // objects: {el,led,client,blinkInterval,missedTimeout,active}
 let currentQuote = null;
 let chemistry = {};
+// A relationship can only sour so far before it stops getting worse — without this floor,
+// a bad patch could snowball into permanently unplayable quotes for a client (see
+// calculateChemistryDelta / generateQuote below).
+const CHEMISTRY_FLOOR = -10;
+function applyChemistryDelta(client, delta) {
+    chemistry[client] = Math.max(CHEMISTRY_FLOOR, (chemistry[client] || 0) + delta);
+    updateChemistryUI(client);
+}
 let achievements = [];
 let xp = 0;
 let level = 1;
@@ -988,6 +1003,14 @@ function togglePriceView() {
         btn.innerText = 'Show Graph';
         updatePriceDisplay(); // Initial update
     }
+}
+
+function openCodeLab() {
+    document.getElementById('code-lab').classList.add('open');
+}
+
+function closeCodeLab() {
+    document.getElementById('code-lab').classList.remove('open');
 }
 
 function toggleIndicator(type) {
@@ -1226,11 +1249,14 @@ function calculateTotalCAR() {
     // Sum the Mark-to-Market P&L for all open proprietary positions
     let TotalPropPnL = 0;
     
-    // openPositions is an array of objects from the game
+    // openPositions is an array of objects (or null for empty slots)
     openPositions.forEach(pos => {
-        if (pos.shares !== 0) {
-            // P&L = (Current Price - Open Price) * Shares
-            TotalPropPnL += (marketMid - pos.openPrice) * pos.shares;
+        if (pos && pos.qty !== 0) {
+            // P&L = (Current Price - Entry Price) * Qty, sign-adjusted for direction
+            const directionalPnl = (pos.type === 'LONG')
+                ? (marketMid - pos.entryPrice) * pos.qty
+                : (pos.entryPrice - marketMid) * pos.qty;
+            TotalPropPnL += directionalPnl;
         }
     });
 
@@ -1719,8 +1745,10 @@ function clearAllIndicators() {
       setTimeout(() => qtyInput.style.color = '#eee', 100);
   }
   function updateTotal(){
-    document.getElementById('total-value').innerText = (qty * market.mid).toFixed(2);
-    document.getElementById('trade-commission').innerText = (qty * market.mid * commissionRateBase).toFixed(2);
+    const qtyInputEl = document.getElementById('trade-qty');
+    const currentQty = qtyInputEl ? (parseInt(qtyInputEl.value) || 0) : 0;
+    document.getElementById('total-value').innerText = (currentQty * market.mid).toFixed(2);
+    document.getElementById('trade-commission').innerText = (currentQty * market.mid * commissionRateBase).toFixed(2);
   }
 
 /*function buyStock(){
@@ -1929,8 +1957,7 @@ function updateInfo(){
         // FIX: Removed the `chemistry[q.client] += 1` that was here before.
         // calculateChemistryDelta already handles the full bonus. Adding +1 separately was double-counting.
         const delta = calculateChemistryDelta(true, q.qty, q.price, currentTNW);
-        chemistry[q.client] = (chemistry[q.client] || 0) + delta;
-        updateChemistryUI(q.client);
+        applyChemistryDelta(q.client, delta);
         currentQuote = null; // FIX: Only cleared on success, so refuse button still works on failure
         updateQuotePanel();
         resetLineForClient(q.client);
@@ -1983,6 +2010,7 @@ function updateInfo(){
   }
 
   function openPosition(type) {
+    const qty = parseInt(document.getElementById('trade-qty').value) || 0;
     const firstEmptySlot = openPositions.findIndex(p => p === null);
     if (firstEmptySlot === -1) {
       toast('No empty position slots available!', 'error');
@@ -2022,8 +2050,8 @@ function updateInfo(){
     if (!TICKER_LEVELS[currentLevelIndex].allowProp) {
         toast("Feature locked for your current rank!", "error");
         return;
+    }
 
-    
     // For both longs and shorts, cash is put aside.
     portfolio -= cost;
     netVolumeSinceLastTick += (type === 'LONG') ? qty : -qty;
@@ -2040,7 +2068,6 @@ function updateInfo(){
     updateInfo(); // Update top panels
     renderPositionsPanel(); // Update the positions panel
     checkMissions();
-  }
   }
 
 const tickerTape = document.getElementById('ticker-tape');
@@ -2204,7 +2231,7 @@ function animateTicker() {
 
     // --- Calculate total net worth ---
     const inventoryValue = inventoryStocks * market.mid;
-    const totalNetWorth = portfolio + inventoryValue + propPositionsValue;
+    totalNetWorth = portfolio + inventoryValue + propPositionsValue; // update the global used by risk checks elsewhere
     
 
     // --- Update Top Panels ---
@@ -2482,7 +2509,11 @@ function resetLineForClient(clientName){
     else if (r < 0.9) qtyOffer = Math.floor(Math.random()*300)+201;
     else qtyOffer = Math.floor(Math.random()*1000)+501;
     const direction = Math.random() < 0.5 ? 'SELL' : 'BUY';
-    const chemEffect = Math.min(0.03, (chemistry[client] || 0) * 0.002);
+    // Chemistry nudges the price for or against you. The upside was already capped at
+    // +0.03; it now also has a floor at -0.02, so a sour relationship makes quotes
+    // worse but not indefinitely — without this, chemistry could decay without limit
+    // and drag prices further and further from fair value.
+    const chemEffect = Math.max(-0.02, Math.min(0.03, (chemistry[client] || 0) * 0.002));
     const baseOffset = (Math.random() - 0.5) * 0.10;
     let priceMultiplier = 1 + baseOffset;
     if (direction === 'SELL') priceMultiplier += chemEffect;
@@ -2535,45 +2566,37 @@ function updateQuotePanel(){
       // --- This part only runs if the trade was successful ---
       const earnedComm = (q.direction === 'SELL') ? (q.qty * q.price * commissionRateBase) : 0;
       commission += earnedComm;
-      
-      // Game mechanics
-      chemistry[client] = (chemistry[client] || 0) + 1;
+
+      // Game mechanics: apply the dynamic chemistry bonus (size + risk weighted)
+      const delta = calculateChemistryDelta(true, q.qty, q.price, totalNetWorth);
+      applyChemistryDelta(client, delta);
+
       addXP(Math.floor(Math.min(300, q.qty * q.price / 250)));
       acceptedTradesCounter++;
       
       // Check objectives, play sounds, etc.
       playTradeSound();
       total_trade_counter +=1;
-      // Add these 3 lines at the very end of your "if (tradeSuccess)" block:
       currentQuote = null;
       updateQuotePanel();
       if (typeof resetLineForClient === 'function') resetLineForClient(client);
+      updateGamification();
     }
 
     // --- This part runs regardless, to clean up the UI ---
-    // The bug fix is implicit: updateInfo() is now the single source of truth
     updateInfo();
     renderPositionsPanel();
-// --- NEW: Apply chemistry bonus and update UI ---
-    client = currentQuote.client;
-    chemistry[client] = (chemistry[client] || 0) + 1;
-    updateChemistryUI(client);
-    // Clear the current quote and reset the turret line
-    // Calculate dynamic bonus based on the order
-    client = currentQuote.client;
-    const tnw = currentTNW || 1000000; 
-    const delta = calculateChemistryDelta(true, currentQuote.qty, currentQuote.price, tnw);
-    
-    // Apply bonus and update UI
-    chemistry[client] = (chemistry[client] || 0) + delta;
-    updateChemistryUI(client);
-    currentQuote = null;
-    updateQuotePanel();
-    resetLineForClient(client);
-    updateGamification();
   }
 // --- NEW: Dynamic Chemistry Mathematical Model ---
 function calculateChemistryDelta(isAccepted, qty, price, tnw) {
+    if (!isAccepted) {
+        // Declining used to cost as much as accepting would have earned (size + risk
+        // weighted), so refusing one large bad quote could crater chemistry in a single
+        // click. It's now a small flat cost, independent of size — the actual "was this
+        // quote even fair" judgement is handled in refuseCurrentQuote() instead.
+        return -1;
+    }
+
     // 1. Base amount
     let delta = 1.0; 
 
@@ -2592,8 +2615,7 @@ function calculateChemistryDelta(isAccepted, qty, price, tnw) {
     // Round to nearest integer so we don't get messy decimals like +1.43
     delta = Math.round(delta);
 
-    // Return positive if accepted, negative if refused
-    return isAccepted ? delta : -delta;
+    return delta;
 }
 // --- NEW: Function to make Chemistry changes obvious in the UI ---
 function updateChemistryUI(clientName) {
@@ -2627,25 +2649,24 @@ function refuseCurrentQuote() {
     }
 
     const client = currentQuote.client;
-    
+    const q = currentQuote;
+
     // 2. Logic fix: Ensure currentTNW exists or use portfolio + unrealized P&L
     // In your file, TNW is often calculated as portfolio + unrealizedPnL
     const tnw = (typeof currentTNW !== 'undefined') ? currentTNW : (portfolio + (typeof unrealizedPnL !== 'undefined' ? unrealizedPnL : 0));
 
-    // 3. Apply the penalty
-    // Ensure calculateChemistryDelta is defined globally in your script
-    if (typeof calculateChemistryDelta === 'function') {
-        const delta = calculateChemistryDelta(false, currentQuote.qty, currentQuote.price, tnw);
-        
-        // Initialize chemistry if it doesn't exist for this client
-        if (typeof chemistry !== 'undefined') {
-            chemistry[client] = (chemistry[client] || 0) + delta;
-            
-            // 4. Update UI
-            if (typeof updateChemistryUI === 'function') {
-                updateChemistryUI(client);
-            }
-        }
+    // A quote priced at or better than market mid (for our side of the trade) is fair
+    // or good for us — declining that costs a bit of goodwill. A quote priced worse
+    // than mid is a legitimately bad trade; declining it is just good judgement, so it's
+    // free. This breaks the old spiral where a low-chemistry client would send you a bad
+    // quote, you'd (correctly) decline it, and get punished for declining — which made
+    // chemistry worse, which made the next quote worse still.
+    const isFairOrBetter = (q.direction === 'SELL') ? (q.price >= market.mid) : (q.price <= market.mid);
+
+    // 3. Apply the penalty (only when refusing a fair-or-better quote)
+    if (isFairOrBetter && typeof calculateChemistryDelta === 'function' && typeof chemistry !== 'undefined') {
+        const delta = calculateChemistryDelta(false, q.qty, q.price, tnw);
+        applyChemistryDelta(client, delta);
     }
 
     // 5. Reset the Quote State (CRITICAL for the UI to clear)
@@ -2668,7 +2689,10 @@ function refuseCurrentQuote() {
     
     // Optional: Add a small toast notification to confirm action
     if (typeof toast === 'function') {
-        toast(`Quote from ${client} refused. Chemistry decreased.`, 'error');
+        toast(isFairOrBetter
+            ? `Quote from ${client} refused. Chemistry decreased.`
+            : `Declined an unfavorable quote from ${client}. No hard feelings.`,
+            isFairOrBetter ? 'error' : 'info');
     }
 }
 
@@ -2752,6 +2776,14 @@ function refuseCurrentQuote() {
               durationSec: 12000 * 60,
               progressFn: () => commission,
               reward: BASE_REWARDS.STANDARD,
+          },
+          {
+              id: 's_004', title: 'Rebuild the Relationship',
+              description: 'Improve chemistry with a struggling client.', // overwritten per-client in generateMission()
+              type: QUEST_TYPE.CLIENT_CHEMISTRY, target: 3,
+              durationSec: 10000 * 60,
+              progressFn: (client) => (chemistry[client] || 0),
+              reward: BASE_REWARDS.STANDARD,
           }
       ]
   };
@@ -2791,8 +2823,12 @@ function refuseCurrentQuote() {
       if (missionTemplate.type === QUEST_TYPE.CLIENT_CHEMISTRY) {
           const availableClients = clients.filter(c => (chemistry[c] || 0) < 10);
           if (availableClients.length === 0) return null; 
-          missionTemplate.client = availableClients[Math.floor(Math.random() * availableClients.length)];
-          missionTemplate.description = `Improve chemistry with ${missionTemplate.client} by 2 points.`;
+          // Prioritize whichever relationship is currently worst, so this mission reliably
+          // gives a guaranteed way back for the client who needs it most, rather than
+          // possibly landing on one that's already fine.
+          missionTemplate.client = availableClients.reduce((worst, c) =>
+              (chemistry[c] || 0) < (chemistry[worst] || 0) ? c : worst, availableClients[0]);
+          missionTemplate.description = `Improve chemistry with ${missionTemplate.client} by ${missionTemplate.target} points.`;
       }
 
       // 4. Définir les temps et valeurs initiales
@@ -2884,10 +2920,12 @@ function refuseCurrentQuote() {
               if (requiredProgress >= mission.target) isComplete = true;
 
           } else if (mission.type === QUEST_TYPE.CLIENT_CHEMISTRY) {
-              // Chemistry is absolute target relative to base chemistry (0)
-              const requiredProgress = currentValue; // e.g., current chem is 2, target is 2
-              progressPercent = Math.min(100, (requiredProgress / mission.target) * 100);
-              if (requiredProgress >= mission.target) isComplete = true;
+              // Target is a relative improvement from wherever chemistry stood when the
+              // mission started — not an absolute value, otherwise a client already above
+              // the target number would complete this instantly with zero effort.
+              const progress = Math.max(0, currentValue - mission.initialValue);
+              progressPercent = Math.min(100, (progress / mission.target) * 100);
+              if (progress >= mission.target) isComplete = true;
               
           } else if (mission.type === QUEST_TYPE.TRADE_COUNT) {
               // Simple trade count (absolute)
@@ -3215,20 +3253,15 @@ function exportMarketData() {
     let qtyMode = 'add'; 
     const qtyPresets = [10, 50, 100, 500, 1000];
 
-    // 1. REPLACING/UPDATING CORE FUNCTIONS
-    function changeQty(amount) {
-        const input = document.getElementById('trade-qty');
-        let val = parseInt(input.value) || 0;
-        input.value = Math.max(0, val + amount);
-    }
+    // (changeQty is already defined above with visual flash feedback — no need to redefine it here)
 
     // 2. THE FLATTEN EVERYTHING FUNCTION (Key E)
     function flattenEverything() {
         // A. Close all margin positions
-        if (positions.length > 0) {
+        if (openPositions.some(p => p !== null)) {
             // We go backwards to avoid index shifting issues
-            for (let i = positions.length - 1; i >= 0; i--) {
-                closePosition(i);
+            for (let i = openPositions.length - 1; i >= 0; i--) {
+                if (openPositions[i]) closePosition(i);
             }
         }
         // B. Liquidate Inventory
@@ -3342,11 +3375,16 @@ let currentLevelIndex = 0;
 let pnlAtStartOfDay = 1000000;
 
 const TICKER_LEVELS = [
-    { day: 1, title: "The Rookie Morning", target: 20, vol: 0.8, desc: "Welcome to the desk. You need to generate <b>$2,000</b> in net profit to keep your chair." },
-    { day: 2, title: "Inventory Stress", target: 5000, vol: 1.2, desc: "Market is getting nervous. Target: <b>$5,000</b>. Don't blow up." },
-    { day: 3, title: "Volatility Spike", target: 12000, vol: 2.0, desc: "Big news expected. Volatility is up. Reach <b>$12,000</b> to prove you're not just lucky." },
-    { day: 4, title: "Liquidity Crisis", target: 30000, vol: 2.5, desc: "Spreads are widening. Clients are panicking. Target: <b>$30,000</b>. Good luck." },
-    { day: 5, title: "The Head of Desk", target: 100000, vol: 3.0, desc: "Final test. Generate <b>$100,000</b> today and the desk is yours." }
+    { day: 1, title: "The Rookie Morning", target: 500, vol: 0.8, allowProp: false,
+      get desc() { return `Welcome to the desk. You need to generate <b>$${this.target.toLocaleString()}</b> in net profit to keep your chair.`; } },
+    { day: 2, title: "Inventory Stress", target: 2000, vol: 1.2, allowProp: true,
+      get desc() { return `Market is getting nervous. Target: <b>$${this.target.toLocaleString()}</b>. Don't blow up.`; } },
+    { day: 3, title: "Volatility Spike", target: 6000, vol: 2.0, allowProp: true,
+      get desc() { return `Big news expected. Volatility is up. Reach <b>$${this.target.toLocaleString()}</b> to prove you're not just lucky.`; } },
+    { day: 4, title: "Liquidity Crisis", target: 10000, vol: 2.5, allowProp: true,
+      get desc() { return `Spreads are widening. Clients are panicking. Target: <b>$${this.target.toLocaleString()}</b>. Good luck.`; } },
+    { day: 5, title: "The Head of Desk", target: 25000, vol: 3.0, allowProp: true,
+      get desc() { return `Final test. Generate <b>$${this.target.toLocaleString()}</b> today and the desk is yours.`; } }
 ];
 
 // Fonction pour afficher le briefing
@@ -3366,7 +3404,25 @@ function startNewShift() {
     pnlAtStartOfDay = portfolio; // On enregistre le capital au début
     simDate.setHours(CLOCK_START_HOUR, 0, 0, 0); // Reset l'horloge à 08:00
     gameRunning = true;
+    driftChemistryTowardNeutral();
     toast(`Day ${currentLevelIndex + 1} Started. Good luck.`, 'success');
+}
+
+// Chemistry used to only move when you traded — once a relationship went sour there
+// was no way back short of that same client offering you good quotes again, which a
+// sour relationship won't do. Each new shift, grudges fade a little (toward 0) and
+// unused goodwill cools off a little too, so relationships need occasional upkeep
+// rather than being a permanent one-time investment either way.
+function driftChemistryTowardNeutral() {
+    clients.forEach(c => {
+        const val = chemistry[c] || 0;
+        if (val < 0) {
+            chemistry[c] = Math.min(0, val + 2);
+        } else if (val > 0) {
+            chemistry[c] = Math.max(0, val - 1);
+        }
+        updateChemistryUI(c);
+    });
 }
 
 // Modifier ta fonction tickClock existante pour vérifier la fin de journée
@@ -3403,6 +3459,9 @@ function endShift() {
   window.onload = function() {
       // Garde tes initialisations existantes
       initializeBackgroundAudio();
+      // Active les moyennes mobiles (SMA/EMA) par défaut, pour matcher les cases cochées
+      toggleIndicator('SMA');
+      toggleIndicator('EMA');
       // ...
       showLevelBriefing(); 
   };
